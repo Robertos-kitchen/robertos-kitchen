@@ -3059,10 +3059,10 @@ function mlPrint(){
 //
 // The ?v= is not decoration either: without it the browser is entitled to hand
 // back the copy it downloaded in August and call that a fresh download.
-var ML_HELPER_BUILD = '2026-11-30a';
+var ML_HELPER_BUILD = '2026-11-30b';
 // The helper reads these two lines to update itself (fmc_helper/selfupdate.py):
 // it downloads the exe only when its SHA-256 matches. Change BOTH with every build.
-var ML_HELPER_SHA256 = '7f498ce233b7d1e94707e8e5a5a845096ab3d6237e04bfb20e34cafa31111f27';
+var ML_HELPER_SHA256 = '3079079e05cda3330007ddf8cdeb77a6e8d3c5f3b699273d2a7bc1da36e5c4a4';
 var ML_HELPER_EXE = 'downloads/FMC-order-helper.exe?v=' + ML_HELPER_BUILD;
 
 function mlOrderHelper(){
