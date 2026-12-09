@@ -65,6 +65,17 @@
   var INBOX_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBhb2Fpdnd0a3p1am1yZ3JmanVxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwNzAxMzAsImV4cCI6MjA5NjY0NjEzMH0.VynG9PBeIaqRG2lkMEuzskkcB11EhR-UfO9eGYsaUxk';
   var MAX = 1500;
   var NAME_KEY = 'rb-fb-who';          // remembered, so nobody types their name twice
+  // ── Their own page (9 Dec 2026) ─────────────────────────────────────────
+  // "When it's fixed you'll be told" was a promise nothing kept: the status page
+  // only reached someone if Francesco copied the link in Admin and sent it by hand,
+  // and the team told him they could not see their feedback being done. So after a
+  // named send the sheet hands them their page, and this device remembers it.
+  // feedback_my_link only answers for a name that sent something in the last 15
+  // minutes (foh-app-feedback-mylink.sql). Always the LIVE FOH page, from both apps:
+  // one inbox, one status page.
+  var LINK_RPC = 'https://paoaivwtkzujmrgrfjuq.supabase.co/rest/v1/rpc/feedback_my_link';
+  var STATUS_PAGE = 'https://robertos-leadership.github.io/robertos-foh/foh-feedback-status.html?t=';
+  var LINK_KEY = 'rb-fb-link';         // {who, url} of the last named sender on this device
 
   function cfg() { return window.FB_INBOX || {}; }
   function callHook(name) {
@@ -277,9 +288,38 @@
       '#fbi-card .fbi-find{display:block;width:100%;margin-top:11px;text-align:left;background:#f3e9da;border:1px solid #e3d5c2;',
       'border-radius:9px;padding:11px 12px;font:600 13.5px/1.35 inherit;color:#400207;cursor:pointer}',
       '#fbi-card summary{cursor:pointer;color:#4F4535;font-size:12px;list-style:none}',
-      '#fbi-card summary::-webkit-details-marker{display:none}'
+      '#fbi-card summary::-webkit-details-marker{display:none}',
+      '#fbi-card .fbi-mine{display:block;margin-top:11px;background:#fff;border:1.5px solid #2E6B34;border-radius:9px;',
+      'padding:11px 12px;font:600 13.5px/1.35 inherit;color:#2E6B34;text-decoration:none}',
+      '#fbi-card .fbi-mine.big{text-align:center;background:#2E6B34;color:#fff;font-size:15px;padding:13px 14px;margin-top:16px}'
     ].join('');
     document.head.appendChild(st);
+  }
+
+  function savedLink() {
+    try { var j = JSON.parse(localStorage.getItem(LINK_KEY) || 'null'); return (j && j.url && j.who) ? j : null; }
+    catch (e) { return null; }
+  }
+  // A failed lookup costs them the link, never the send — the message is already in.
+  async function fetchLink(who) {
+    try {
+      var r = await fetch(LINK_RPC, {
+        method: 'POST',
+        headers: { 'apikey': INBOX_KEY, 'Authorization': 'Bearer ' + INBOX_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_who: who })
+      });
+      if (r.status !== 200) return null;
+      var j = await r.json();
+      if (!j || !j.ok || !j.token) return null;
+      var link = { who: who, url: STATUS_PAGE + encodeURIComponent(j.token) };
+      try { localStorage.setItem(LINK_KEY, JSON.stringify(link)); } catch (e) {}
+      return link;
+    } catch (e) { return null; }
+  }
+  function linkHTML(link, big) {
+    return '<a class="fbi-mine' + (big ? ' big' : '') + '" href="' + esc(link.url) + '" target="_blank" rel="noopener">'
+      + (big ? 'See where your feedback got to' : esc(link.who) + '&rsquo;s feedback &mdash; see where it got to')
+      + ' &rarr;</a>';
   }
 
   // ── The sheet ────────────────────────────────────────────────────────────
@@ -329,6 +369,8 @@
       + ((window.KFIND && typeof window.KFIND.open === 'function')
           ? '<button class="fbi-find" type="button" onclick="window.FBI.find()">Looking for a recipe, an ingredient or a screen? <u>Use Find</u> &rarr;</button>'
           : '')
+      // Where they come back to it: the last named sender on this device.
+      + (savedLink() ? linkHTML(savedLink(), false) : '')
       + '<div class="fbi-lbl">Which is it</div>'
       + '<div class="fbi-seg">'
       +   '<button type="button" id="fbi-k-problem" onclick="window.FBI.kind(\'problem\')">Something&rsquo;s wrong</button>'
@@ -484,20 +526,27 @@
     draft.who = who;
     if (draft.shot && draft.shot.url) URL.revokeObjectURL(draft.shot.url);
     draft.shot = null;
+    var link = who ? await fetchLink(who) : null;
     sending = false;
-    done();
+    done(link, who);
   }
 
   // A tick, and what happens next in plain words. No jargon, no row id, no
   // "submission received" — they told a person something, so a person answers.
-  function done() {
+  function done(link, who) {
     var c = document.getElementById('fbi-card');
     if (!c) return;
     c.innerHTML = '<div style="text-align:center;padding:22px 6px 12px">'
       + '<div style="font-size:34px;color:#2E6B34;line-height:1">&#10003;</div>'
       + '<div style="font:600 17px/1.3 Georgia,serif;color:#400207;margin-top:8px">Sent to Francesco</div>'
-      + '<div style="font-size:13px;color:#4F4535;margin-top:7px;line-height:1.55">It&rsquo;s on his list now. When it&rsquo;s fixed you&rsquo;ll be told what changed '
+      + '<div style="font-size:13px;color:#4F4535;margin-top:7px;line-height:1.55">It&rsquo;s on his list now. When it&rsquo;s fixed your page says what changed '
       + 'and how to check it yourself&nbsp;&mdash; you shouldn&rsquo;t have to take our word for it.</div>'
+      + (link
+          ? linkHTML(link, true)
+            + '<div style="font-size:12px;color:#4F4535;margin-top:7px;line-height:1.5">Keep it &mdash; it stays up to date. '
+            + 'It is also at the top of this box whenever you open it on this device.</div>'
+          : (who ? '' : '<div style="font-size:12px;color:#4F4535;margin-top:10px;line-height:1.5">'
+            + 'Put your name in next time and you get your own page showing where it got to.</div>'))
       + '<div style="display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap">'
       +   '<button class="fbi-go" type="button" onclick="window.FBI.again()">Send another</button>'
       +   '<button class="fbi-x" style="font-size:13px;color:#4F4535" type="button" onclick="window.FBI.close()">Done</button>'
