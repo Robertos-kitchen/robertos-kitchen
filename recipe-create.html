@@ -1304,6 +1304,17 @@ body.roomstep .linkp .sub{color:var(--vino-light)}
 .micset{font-family:var(--sans);font-size:14px;line-height:1.55;background:#fff;border:1px solid rgba(64,2,7,.14);
   border-left:4px solid var(--vino);border-radius:3px;padding:10px 14px;margin:0 0 14px}
 .micset b{color:var(--vino)}
+/* a set menu, costed per guest, course by course */
+.smc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 0;border-top:1px solid rgba(64,2,7,.1)}
+.smc .smn{font-family:var(--serif);font-size:17px;color:var(--vino);flex:1 1 140px;min-width:0}
+.smc .smp{display:inline-flex;flex-wrap:wrap;border:1px solid rgba(64,2,7,.25);border-radius:999px;overflow:hidden}
+.smc .smp button{border:0;background:#fff;color:inherit;padding:8px 12px;font:600 12.5px var(--sans);min-height:38px;cursor:pointer}
+.smc .smp button.on{background:var(--vino);color:#fff}
+.smc .smp button:disabled{opacity:.6;cursor:default}
+.smc .smv{font:700 15px var(--sans);min-width:64px;text-align:right;margin-left:auto}
+.smc .sms{flex:1 0 100%;font-size:12.5px;opacity:.75}
+.smc .smx{flex:1 0 100%;font-size:12.5px;color:#8d1f1f}
+.smtot{font-size:15px;padding:0 0 6px}
 /* on a line of its own: beside the box it squeezed the box shut the moment it spoke */
 .kidnew .err{flex:1 0 100%}
 .kidnew .err:empty{display:none}
@@ -4004,7 +4015,7 @@ function loadSaved(){
     sb('recipes?select=id,kind,name,section,makes_qty,makes_unit,menu_price,updated_at,archived,method' +
        ',created_by_name,allergens,pos_key,pos_name,show_team,show_mare,show_bible&order=updated_at.desc&limit=2000'),
     sb('recipe_menus?select=recipe_id,menu_id').catch(function(){ return null; }),
-    sb('menus?venue_id=eq.robertos-difc&select=id,name,archived,running,position,parent_id,fold_order,set_price&order=archived,position,name')
+    sb('menus?venue_id=eq.robertos-difc&select=id,name,archived,running,position,parent_id,fold_order,set_price,set_courses&order=archived,position,name')
       .catch(function(){ return null; }),
     /* what is wrong with each one, counted here so the list can say it without him
        opening twenty recipes to find the three that need him */
@@ -5574,9 +5585,107 @@ function setPriceBox(m){
     '<span class="setu">AED for the set</span>' +
     '<button class="okb" data-setprsave="' + esc(m.id) + '"' + (a && a.busy ? ' disabled' : '') + '>' +
       (a && a.busy ? 'Saving…' : 'Save') + '</button>' +
-    '<span class="setn">' + (sp != null ? 'net ' + fmt(micNet(sp)) + ' · goes on the Micros request'
+    '<span class="setn">' + (sp != null ? 'net ' + fmt(micNet(sp)) + (isMonthKid(m) ? ' · goes on the Micros request' : '')
                                        : 'one price for the set, whatever the guest picks') + '</span>' +
     '<span class="err">' + esc(a && a.err || '') + '</span></div>';
+}
+
+/* ── a set menu, costed per guest ──
+   9 Dec 2026, Chef Andrea (Send feedback 9952abb5): "add Price to set menu which have to be
+   calculate against the recipe of the full dishes inside the folder. On set menu contains
+   several dishes some as a choice so we need to have an average some sharing need to
+   calculate each one of them."
+   A set menu is a section of a menu (Set Menus → Terra, Mare, Fuoco). Its courses are the
+   recipe sections of the dishes filed in it — the same grouping the folder already shows.
+   Each course is either a CHOICE (the guest has one of the dishes: the course costs the
+   average of them) or SHARING (every dish goes to the table: each one is added).
+   menus.set_courses holds only the sharing ones, {"<section>":"share"}; anything not listed
+   is a choice. Cost per dish = batchCost() per portion, the same walk every other cost on
+   this page uses, each dish rounded to the fils first. A dish with no cost is left out and
+   NAMED, and the total then says "so far" — never a quiet, cheaper-looking figure. */
+var SETC = { of:null, state:null, err:null, busy:null, saveErr:null };
+function setCostLoad(menuId){
+  if (SETC.of === menuId && SETC.state) return;
+  SETC.of = menuId; SETC.state = 'loading'; SETC.err = null; SETC.saveErr = null;
+  bxLoad().then(function(){ if (SETC.of === menuId){ SETC.state = 'ready'; render(); } })
+    .catch(function(e){ if (SETC.of === menuId){ SETC.state = 'err'; SETC.err = e.message; render(); } });
+}
+/* the database hands jsonb keys back in ITS order (shortest first), not the order they
+   were sent — so two equal choices are compared key by key, never as raw JSON text */
+function setCoursesKey(o){
+  return Object.keys(o || {}).filter(function(k){ return o[k] === 'share'; }).sort().join('\u0001');
+}
+function setIsShare(m, key){ return !!(m && m.set_courses && m.set_courses[key] === 'share'); }
+function setCourseCost(m, gs){
+  var out = { courses:[], total:0, missing:0, open:null };
+  gs.forEach(function(g){
+    var share = setIsShare(m, g.key), costs = [], miss = [];
+    g.rs.forEach(function(r){
+      var c = MAINS[r.id] ? batchCost(r.id) : { problem:'it is not a dish recipe' };
+      if (c.problem) miss.push({ name:r.name, why:c.problem });
+      else costs.push(Math.round(c.per*100)/100);
+    });
+    var sum = costs.reduce(function(a, b){ return a + b; }, 0);
+    var v = !costs.length ? null : Math.round((share ? sum : sum / costs.length)*100)/100;
+    out.courses.push({ key:g.key, name:g.name, share:share, n:g.rs.length, costs:costs, miss:miss, v:v,
+                       lo:costs.length ? Math.min.apply(null, costs) : null,
+                       hi:costs.length ? Math.max.apply(null, costs) : null });
+    out.missing += miss.length;
+    if (v == null){ if (!out.open) out.open = g.name; }
+    else out.total += v;
+  });
+  out.total = Math.round(out.total*100)/100;
+  return out;
+}
+/* is this section sold as a set? it says so itself (a set price, a course already marked),
+   or its name or its menu's name says "set menu" — or he has just asked for the box */
+function setMenuWanted(here, up){
+  return here.set_price != null || !!here.set_courses || SETC.open === here.id ||
+         /set\s*menu/i.test(String(here.name) + ' ' + String(up ? up.name : ''));
+}
+function setMenuHTML(here, gs){
+  var sp = here.set_price != null ? Number(here.set_price) : null;
+  var head = setPriceBox(here);
+  if (!gs.length)
+    return head + '<div class="micset">No dishes in <b>' + esc(here.name) + '</b> yet. File them with ' +
+      '<b>Choose the dishes in this section</b> and the cost per guest is worked out here, course by course.</div>';
+  setCostLoad(here.id);
+  if (SETC.state === 'loading')
+    return head + '<div class="micset">Costing every dish in ' + esc(here.name) + '…</div>';
+  if (SETC.state === 'err')
+    return head + '<div class="micset">The dishes could not be costed — ' + esc(menuPlain(SETC.err || '')) +
+      '. Nothing is shown rather than a wrong figure.</div>';
+  var sc = setCourseCost(here, gs), net = sp != null ? micNet(sp) : null;
+  var top;
+  if (sc.open)
+    top = 'The set cannot be costed yet: nothing in <b>' + esc(sc.open) + '</b> has a cost.';
+  else
+    top = 'One guest\'s set costs <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
+      (net != null ? ' · food cost <b>' + fmt(sc.total/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
+                   : ' · type the set price above and the food cost % shows here') + '.' +
+      (sc.missing ? ' ' + sc.missing + ' dish' + (sc.missing === 1 ? ' has' : 'es have') +
+                    ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '');
+  var rows = sc.courses.map(function(c){
+    var busy = SETC.busy === c.key;
+    var pills = c.n > 1
+      ? '<span class="smp" role="group" aria-label="How ' + esc(c.name) + ' is served">' +
+          '<button data-setcm="' + esc(here.id) + '" data-setck="' + esc(c.key) + '" data-setcv="choice"' +
+            (c.share ? '' : ' class="on" aria-pressed="true"') + (SETC.busy ? ' disabled' : '') + '>Guest chooses one</button>' +
+          '<button data-setcm="' + esc(here.id) + '" data-setck="' + esc(c.key) + '" data-setcv="share"' +
+            (c.share ? ' class="on" aria-pressed="true"' : '') + (SETC.busy ? ' disabled' : '') + '>Sharing</button></span>'
+      : '';
+    var say = c.v == null ? 'no dish in it has a cost yet'
+      : c.n === 1 ? 'one dish'
+      : c.share ? (busy ? 'saving…' : c.costs.length + ' dishes to share — each one added')
+      : (busy ? 'saving…' : 'average of ' + c.costs.length + ' — cheapest ' + fmt(c.lo) + ', dearest ' + fmt(c.hi));
+    return '<div class="smc"><span class="smn">' + esc(c.name) + '</span>' + pills +
+      '<span class="smv">' + (c.v == null ? '—' : fmt(c.v)) + '</span>' +
+      '<span class="sms">' + say + '</span>' +
+      c.miss.map(function(x){ return '<span class="smx">' + esc(x.name) + ' — no cost: ' + esc(x.why) + '</span>'; }).join('') +
+      '</div>';
+  }).join('');
+  return head + '<div class="micset"><div class="smtot">' + top + '</div>' + rows +
+    (SETC.saveErr ? '<div class="smc"><span class="smx">' + esc(SETC.saveErr) + '</span></div>' : '') + '</div>';
 }
 
 /* his own shorthand, as far as a machine can take it: drop the joining words, keep the
@@ -8856,6 +8965,11 @@ function render(){
                    '<button class="newr" data-kidrm="' + esc(here.id) + '">' +
                      (kw === 'section' ? 'Remove this section' : 'Put this month away') + '</button></div>';
         if (kw === 'month' && !here.archived) acts += setPriceBox(here);
+        /* a section sold as a set: its price, and what one guest's set costs (setMenuHTML) */
+        if (kw === 'section' && !here.archived && S.kidPick !== here.id && !S.fsec)
+          acts += setMenuWanted(here, up) ? setMenuHTML(here, gs)
+                : '<div class="maacts" style="margin:0 0 14px"><button class="newr" data-setopen="' + esc(here.id) +
+                  '">Sold as a set? Price it and cost it per guest</button></div>';
         body = '<button class="newr" data-fold="' + esc(here.parent_id) + '" style="margin:0 0 12px">‹ ' +
                  esc(up ? up.name : 'The menu') + ' — every ' + kw + '</button>' + acts + body;
       }
@@ -14251,6 +14365,37 @@ document.addEventListener('click', function(e){
   var krm = e.target.closest('[data-kidrm]');
   if (krm){ S.kidAct = { id:krm.dataset.kidrm, mode:'remove', err:null, busy:false }; render(); return; }
   if (e.target.closest('[data-kidactcx]')){ S.kidAct = null; render(); return; }
+  var sop = e.target.closest('[data-setopen]');
+  if (sop){ SETC.open = sop.getAttribute('data-setopen'); render(); return; }
+  var scm = e.target.closest('[data-setcm]');
+  if (scm){
+    if (SETC.busy) return;
+    var cmid = scm.getAttribute('data-setcm'), ckey = scm.getAttribute('data-setck'), cv = scm.getAttribute('data-setcv');
+    var crow = SAVEDMENUS.filter(function(m){ return m.id === cmid; })[0];
+    if (!crow) return;
+    var chad = crow.set_courses || {}, cnext = {};
+    Object.keys(chad).forEach(function(k){ cnext[k] = chad[k]; });
+    if (cv === 'share') cnext[ckey] = 'share'; else delete cnext[ckey];
+    /* a tap that changes nothing writes nothing */
+    if (setCoursesKey(cnext) === setCoursesKey(chad)) return;
+    var cbody = Object.keys(cnext).length ? cnext : null;
+    SETC.busy = ckey; SETC.saveErr = null; render();
+    sb('menus?id=eq.' + cmid + '&select=id,set_courses', { method:'PATCH', prefer:'return=representation',
+         body:{ set_courses:cbody, updated_at:new Date().toISOString() } })
+      .then(function(rows){
+        if (!rows || !rows[0]) throw new Error('nothing came back');
+        if (setCoursesKey(rows[0].set_courses) !== setCoursesKey(cbody)) throw new Error('the change did not save');
+        crow.set_courses = rows[0].set_courses;
+        SETC.busy = null; render();
+        flash(ckey === '__nosec' ? 'Saved.' : ckey + (cv === 'share' ? ' is shared — every dish is added.'
+                                                                     : ' is a choice — the average is used.'));
+      })
+      .catch(function(ex){
+        /* the screen keeps what the server has, not what only this browser thinks */
+        SETC.busy = null; SETC.saveErr = 'Not saved — ' + menuPlain(ex.message); render();
+      });
+    return;
+  }
   var sps = e.target.closest('[data-setprsave]');
   if (sps && !(S.setPr && S.setPr.busy)){
     var sid = sps.getAttribute('data-setprsave');
@@ -14270,7 +14415,8 @@ document.addEventListener('click', function(e){
         if (now !== got.v) throw new Error('the price did not change');
         S.setPr = null; render();
         flash(got.v == null ? 'Set price taken off ' + srow.name + '.'
-                            : 'Set price for ' + srow.name + ' is ' + fmt(got.v) + ' AED — it goes on the Micros request.');
+                            : 'Set price for ' + srow.name + ' is ' + fmt(got.v) + ' AED' +
+                              (isMonthKid(srow) ? ' — it goes on the Micros request.' : '.'));
       })
       .catch(function(ex){
         S.setPr = { id:sid, v:raw, err:'Not saved — ' + menuPlain(ex.message) };
@@ -14473,6 +14619,7 @@ document.addEventListener('click', function(e){
   /* ── opening a folder on Saved recipes ── */
   var fd = e.target.closest('[data-fold]');
   if (fd){ S.fmenu = fd.dataset.fold; S.fsec = null; S.sq = ''; S.kidAct = null; S.kidPick = null;
+           SETC.of = null;   /* a set menu is costed afresh each time it is opened */
            render(); window.scrollTo(0,0); return; }
   var fsx = e.target.closest('[data-fsec]');
   if (fsx){ S.fsec = fsx.dataset.fsec; render(); window.scrollTo(0,0); return; }
