@@ -1216,10 +1216,17 @@ body.roomstep .linkp .q{color:var(--vino)}
 body.roomstep .linkp .sub{color:var(--vino-light)}
 /* .srow does not wrap, so a 100% basis inside it pushes the row past the screen
    instead of dropping to a second line — it has to be told it may wrap first */
-@media (min-width:641px) and (max-width:1000px){
+/* Chef Andrea, 9 Dec 2026: "the name of the dishes goes under the ingredients window".
+   This rule used to stop at 1000px. Above it the row never wrapped, the name was told
+   never to shrink and the box holding it was allowed to — so on a laptop a long dish
+   ran on underneath Ingredients / Method / Floor. Every screen wider than a phone now
+   gets the layout tablets already had: the dish on its own line, its buttons together
+   on the line under it. A name longer than the whole row wraps instead of spilling. */
+@media (min-width:641px){
   .srow{flex-wrap:wrap}
   .srow .sopen{flex:1 0 100%}
 }
+.srow .sn{flex-shrink:1;min-width:0;overflow-wrap:break-word}
 @media(max-width:640px){
   .srow{flex-wrap:wrap}
   .srow .swk{flex:1 0 100%;white-space:normal;order:5}
