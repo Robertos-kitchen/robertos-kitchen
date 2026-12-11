@@ -14,12 +14,16 @@
 // function (service_count_sync86), and taken off when it has stock again — the latest
 // count decides (night once it has a number, otherwise mid-service).
 // Reads the tables — never a hardcoded copy of the list.
+// Every day's count stays saved (one sheet row per date, nothing ever deletes it). The Day
+// picker opens any earlier day READ-ONLY (Antonio, Send feedback 11 Dec: "un track… ogni
+// giorno resta salvato") — an old count must never move today's 86 list or order ticks.
 // ══════════════════════════════════════════════════════════════════════════
 (function(){
   var SECTIONS = ['Meat', 'Fish', 'Business Lunch', 'Brunch'];
   var SLOTS = { mid: 'Mid-service', night: 'End of night' };
   var items = [], docs = { mid: {}, night: {} }, slot = 'mid', bizDate = null;
   var loadFailed = false, pending = 0, pollTimer = null, askDel = null, timers = {};
+  var viewDate = null, pastDays = [], extraItems = [];   // viewDate null = today
 
   function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function host(){
@@ -35,6 +39,9 @@
   function warn(msg){ if (typeof kToast === 'function') kToast(msg, true); else console.warn(msg); }
   function readOnly(){ return !!window.DEV_READ_ONLY; }
   function who(){ return window.CURRENT_USER || null; }
+  function shownDate(){ return viewDate || bizDate; }
+  function past(){ return !!viewDate && viewDate !== bizDate; }
+  function dayLabel(d, long){ return new Date(d + 'T12:00:00').toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
   function cell(s, id){ return (docs[s] && docs[s][id]) || {}; }
   function typing(){ var a = document.activeElement; return !!(a && a.classList && a.classList.contains('sc-in')); }
 
@@ -54,9 +61,16 @@
     bizDate = (typeof TODAY !== 'undefined' && TODAY) ? TODAY : new Date().toISOString().slice(0, 10);
     var res = await Promise.all([
       sb.from('service_count_items').select('*').eq('active', true).order('sort_order').order('created_at'),
-      sb.from('service_count_sheet').select('slot,doc').eq('biz_date', bizDate)
+      sb.from('service_count_sheet').select('slot,doc').eq('biz_date', shownDate()),
+      sb.from('service_count_sheet').select('biz_date,slot').lt('biz_date', bizDate).order('biz_date', { ascending: false }).limit(400)
     ]);
     loadFailed = !!(res[0].error || res[1].error);
+    if (!res[2].error){
+      var seen = {};
+      pastDays = [];
+      (res[2].data || []).forEach(function(r){ if (!seen[r.biz_date]){ seen[r.biz_date] = []; pastDays.push(r.biz_date); } seen[r.biz_date].push(r.slot); });
+      pastDays = pastDays.map(function(d){ return { date: d, slots: seen[d] }; });
+    }
     if (res[0].error) warn('The count list could not be loaded — reopen Service Count.');
     else items = res[0].data || [];
     if (res[1].error) warn('Today’s count could not be loaded — reopen before typing, so nothing is lost.');
@@ -65,10 +79,22 @@
       (res[1].data || []).forEach(function(r){ if (next[r.slot]) next[r.slot] = r.doc || {}; });
       docs = next;
     }
+    // an earlier day may hold lines that have since been taken off the list: show them too
+    extraItems = [];
+    if (past() && !res[0].error){
+      var known = {}; items.forEach(function(i){ known[i.id] = 1; });
+      var missing = Object.keys(docs.mid).concat(Object.keys(docs.night)).filter(function(id){ if (known[id]) return false; known[id] = 1; return true; });
+      if (missing.length){
+        var x = await sb.from('service_count_items').select('*').in('id', missing);
+        if (!x.error) extraItems = x.data || [];
+      }
+    }
   }
+  function lines(){ return past() ? items.concat(extraItems) : items; }
 
   // ── one cell, saved on its own ─────────────────────────────────────────────
   async function save(id, field, value){
+    if (past()){ warn('An earlier day is kept as it was — go back to Today to count.'); return; }
     if (loadFailed){ warn('Not saved — today’s count did not load. Reopen Service Count first.'); return; }
     var s = slot;
     if (!docs[s][id]) docs[s][id] = {};
@@ -111,7 +137,7 @@
   function isZero(v){ v = String(v == null ? '' : v).trim().replace(',', '.'); return v !== '' && !isNaN(parseFloat(v)) && parseFloat(v) === 0; }
   function summaryHtml(){
     var d = docs[slot] || {}, out = [], ord = [];
-    items.forEach(function(i){ var c = d[i.id] || {}; if (isZero(c.portions)) out.push(i.name); if (c.order === '1') ord.push(i.name); });
+    lines().forEach(function(i){ var c = d[i.id] || {}; if (isZero(c.portions)) out.push(i.name); if (c.order === '1') ord.push(i.name); });
     // both lines are always there: a line that appeared only once something was 86 pushed the
     // whole list down under the finger of whoever was still counting (seen while testing)
     return '<div class="sc-sum sc-sum86' + (out.length ? '' : ' sc-quiet') + '"><b>86 — none left</b><span>' + (out.length ? out.map(esc).join(' · ') : 'nothing') + '</span></div>' +
@@ -122,26 +148,33 @@
   function rowHtml(i){
     var c = cell(slot, i.id), m = slot === 'night' ? cell('mid', i.id) : null;
     var hint = function(v, unit){ v = (v == null ? '' : String(v)).trim(); return (m && v !== '') ? '<span class="sc-mid">mid ' + esc(v) + (unit || '') + '</span>' : ''; };
-    var del = askDel === i.id
+    var ro = past() ? ' readonly tabindex="-1"' : '', dis = past() ? ' disabled' : '';
+    var del = past() ? '' : askDel === i.id
       ? '<span class="sc-delask">Take off the list? <button type="button" data-delyes="' + i.id + '">Yes</button><button type="button" data-delno="1">No</button></span>'
       : '<button type="button" class="sc-del" data-del="' + i.id + '" title="Take this line off the list" aria-label="Take ' + esc(i.name) + ' off the list">&times;</button>';
     return '<div class="sc-row' + (isZero(c.portions) ? ' sc-out' : '') + '" data-id="' + i.id + '">' +
       '<div class="sc-name"><span>' + esc(i.name) + '</span>' + del + '</div>' +
-      '<label class="sc-num"><span class="sc-lab">KG</span><input class="sc-in" inputmode="decimal" autocomplete="off" data-id="' + i.id + '" data-f="kg" value="' + esc(c.kg) + '">' + hint(m && m.kg, ' kg') + '</label>' +
-      '<label class="sc-num"><span class="sc-lab">Portions</span><input class="sc-in" inputmode="decimal" autocomplete="off" data-id="' + i.id + '" data-f="portions" value="' + esc(c.portions) + '">' + hint(m && m.portions) + '</label>' +
-      '<button type="button" class="sc-tick' + (c.order === '1' ? ' on' : '') + '" data-id="' + i.id + '" data-t="order" aria-pressed="' + (c.order === '1') + '">Order</button>' +
-      '<button type="button" class="sc-tick sc-dont' + (c.dont === '1' ? ' on' : '') + '" data-id="' + i.id + '" data-t="dont" aria-pressed="' + (c.dont === '1') + '">Don’t order</button>' +
+      '<label class="sc-num"><span class="sc-lab">KG</span><input class="sc-in" inputmode="decimal" autocomplete="off" data-id="' + i.id + '" data-f="kg" value="' + esc(c.kg) + '"' + ro + '>' + hint(m && m.kg, ' kg') + '</label>' +
+      '<label class="sc-num"><span class="sc-lab">Portions</span><input class="sc-in" inputmode="decimal" autocomplete="off" data-id="' + i.id + '" data-f="portions" value="' + esc(c.portions) + '"' + ro + '>' + hint(m && m.portions) + '</label>' +
+      '<button type="button" class="sc-tick' + (c.order === '1' ? ' on' : '') + '" data-id="' + i.id + '" data-t="order" aria-pressed="' + (c.order === '1') + '"' + dis + '>Order</button>' +
+      '<button type="button" class="sc-tick sc-dont' + (c.dont === '1' ? ' on' : '') + '" data-id="' + i.id + '" data-t="dont" aria-pressed="' + (c.dont === '1') + '"' + dis + '>Don’t order</button>' +
     '</div>';
   }
 
   function render(){
     var h = host();
-    var dateLabel = new Date(bizDate + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    var secs = SECTIONS.slice();
-    items.forEach(function(i){ if (secs.indexOf(i.section) < 0) secs.push(i.section); });
+    var dateLabel = dayLabel(shownDate());
+    var secs = SECTIONS.slice(), all = lines();
+    all.forEach(function(i){ if (secs.indexOf(i.section) < 0) secs.push(i.section); });
+    var dayOpts = '<option value="">Today</option>' + pastDays.map(function(p){
+      var what = p.slots.length > 1 ? 'mid + night' : (p.slots[0] === 'night' ? 'night' : 'mid');
+      return '<option value="' + esc(p.date) + '"' + (p.date === viewDate ? ' selected' : '') + '>' + esc(dayLabel(p.date)) + ' · ' + what + '</option>'; }).join('');
     h.innerHTML = STYLE +
       '<div class="ops-title">Service Count</div>' +
       '<div class="ops-subtitle">' + esc(dateLabel) + '</div>' +
+      '<div class="sc-daybar"><label class="sc-daylab" for="sc-day">Day</label><select id="sc-day" class="sc-day">' + dayOpts + '</select>' +
+        (past() ? '<button type="button" class="sc-btn" data-act="today">Back to today</button>' : '') + '</div>' +
+      (past() ? '<div class="sc-pastnote">Saved count of ' + esc(dayLabel(viewDate, true)) + ' — kept as it was, read only.</div>' : '') +
       '<div class="sc-bar">' +
         '<div class="sc-tabs" role="tablist">' + Object.keys(SLOTS).map(function(k){
           return '<button type="button" role="tab" aria-selected="' + (k === slot) + '" class="sc-tab' + (k === slot ? ' on' : '') + '" data-slot="' + k + '">' + SLOTS[k] + '</button>'; }).join('') + '</div>' +
@@ -151,27 +184,27 @@
       '<div id="sc-summary">' + summaryHtml() + '</div>' +
       '<div class="sc-fishnote">A line counted at 0 portions goes onto the 86 list of Fish of the Day by itself, and comes off again when it has stock.</div>' +
       secs.map(function(sec){
-        var list = items.filter(function(i){ return i.section === sec; });
-        return '<div class="sc-sec"><div class="sc-sechead"><span>' + esc(sec) + '</span><small>' + list.length + (list.length === 1 ? ' line' : ' lines') + '</small></div>' +
-          list.map(rowHtml).join('') +
+        var list = all.filter(function(i){ return i.section === sec; });
+        return '<div class="sc-sec' + (past() ? ' sc-past' : '') + '"><div class="sc-sechead"><span>' + esc(sec) + '</span><small>' + list.length + (list.length === 1 ? ' line' : ' lines') + '</small></div>' +
+          list.map(rowHtml).join('') + (past() ? '' :
           '<div class="sc-addrow"><input class="sc-add" data-sec="' + esc(sec) + '" maxlength="60" placeholder="Add a line to ' + esc(sec) + '…" autocomplete="off">' +
-          '<button type="button" class="sc-btn sc-addbtn" data-addsec="' + esc(sec) + '">Add</button></div></div>';
+          '<button type="button" class="sc-btn sc-addbtn" data-addsec="' + esc(sec) + '">Add</button></div>') + '</div>';
       }).join('');
   }
 
   // ── printing: the same sheet as the paper one ──────────────────────────────
   function print(){
     var d = docs[slot] || {};
-    var dateLabel = new Date(bizDate + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    var secs = SECTIONS.slice(); items.forEach(function(i){ if (secs.indexOf(i.section) < 0) secs.push(i.section); });
+    var dateLabel = dayLabel(shownDate(), true), all = lines();
+    var secs = SECTIONS.slice(); all.forEach(function(i){ if (secs.indexOf(i.section) < 0) secs.push(i.section); });
     var body = secs.map(function(sec){
-      var list = items.filter(function(i){ return i.section === sec; });
+      var list = all.filter(function(i){ return i.section === sec; });
       var rows = list.map(function(i){ var c = d[i.id] || {};
         return '<tr><td>' + esc(i.name) + '</td><td class="n">' + esc(c.kg) + '</td><td class="n">' + esc(c.portions) + '</td><td class="n">' + (c.order === '1' ? '&#10003;' : '') + '</td><td class="n">' + (c.dont === '1' ? '&#10003;' : '') + '</td></tr>'; }).join('');
       for (var b = 0; b < (list.length ? 2 : 5); b++) rows += '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>';
       return '<tr class="s"><td colspan="5">' + esc(sec) + '</td></tr>' + rows;
     }).join('');
-    var html = '<!doctype html><html><head><meta charset="utf-8"><title>Service count ' + esc(bizDate) + ' ' + esc(SLOTS[slot]) + '</title><style>' +
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>Service count ' + esc(shownDate()) + ' ' + esc(SLOTS[slot]) + '</title><style>' +
       '@page{size:A4;margin:12mm}body{font-family:Arial,Helvetica,sans-serif;color:#000}h1{font-family:Georgia,serif;font-weight:400;letter-spacing:6px;text-align:center;font-size:20pt;margin:0 0 2mm}' +
       'p{text-align:center;margin:0 0 5mm;font-size:10.5pt}table{width:100%;border-collapse:collapse}td,th{border:.6pt solid #000;padding:2.2pt 5pt;font-size:10pt}' +
       'th{font-size:9pt;text-align:center}th:first-child{border-top:none;border-left:none}td.n{text-align:center;width:17%}tr.s td{font-weight:700;font-size:11.5pt;padding-top:4pt}' +
@@ -202,11 +235,17 @@
       var all = Array.prototype.slice.call(h.querySelectorAll('.sc-in[data-f="' + t.dataset.f + '"]'));
       var n = all[all.indexOf(t) + 1]; if (n){ n.focus(); n.select(); } else t.blur();
     });
+    h.addEventListener('change', function(e){
+      var t = e.target; if (!t.classList || !t.classList.contains('sc-day')) return;
+      viewDate = t.value || null; askDel = null; refresh(true);
+    });
     h.addEventListener('focusout', function(){ setTimeout(function(){ if (!typing() && shown() && !pending) { summary(); } }, 60); });
     h.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
       if (b.dataset.slot){ slot = b.dataset.slot; askDel = null; try { sessionStorage.setItem('sc-slot-' + bizDate, slot); } catch (x){} refresh(true); return; }
       if (b.dataset.act === 'print'){ print(); return; }
+      if (b.dataset.act === 'today'){ viewDate = null; askDel = null; refresh(true); return; }
+      if (past() && (b.dataset.t || b.dataset.addsec || b.dataset.del || b.dataset.delyes)) return;
       if (b.dataset.act === 'fish'){ if (typeof openFishDisplay === 'function') openFishDisplay(); return; }
       if (b.dataset.t){
         var id = b.dataset.id, f = b.dataset.t, other = f === 'order' ? 'dont' : 'order', c = cell(slot, id);
@@ -227,7 +266,7 @@
   // another tablet's lines arrive here; never while someone is typing or a save is on its way
   async function refresh(force){
     if (!shown()) return;
-    if (!force && (typing() || pending || Object.keys(timers).length || askDel)) return;
+    if (!force && (past() || typing() || pending || Object.keys(timers).length || askDel)) return;
     await load(); if (shown() && (force || !typing())) render();
   }
   function stopPoll(){ if (pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
@@ -240,6 +279,7 @@
     var fl = document.getElementById('foot-label'); if (fl) fl.textContent = 'Service Count';
     h.innerHTML = STYLE + '<div class="ops-title">Service Count</div><div class="ops-subtitle">Loading…</div>';
     wire();
+    viewDate = null;
     await load();
     var saved = null; try { saved = sessionStorage.getItem('sc-slot-' + bizDate); } catch (x){}
     // the first count is at mid-service; from 6 in the evening (Dubai) it opens on the night count
@@ -259,6 +299,11 @@
     '.sc-btn:hover{background:var(--vino);color:#fbf3e9}' +
     '.sc-sum{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:14px;line-height:1.45;color:#2a1a12}' +
     '.sc-sum b{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;white-space:nowrap}' +
+    '.sc-daybar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px}' +
+    '.sc-daylab{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#4a3526;font-weight:700}' +
+    '.sc-day{min-height:40px;padding:6px 10px;font-size:14.5px;color:#2a1a12;background:#fff;border:1.5px solid #b9a58e;border-radius:7px;font-family:var(--font-sans);max-width:100%}' +
+    '.sc-pastnote{padding:9px 12px;border-radius:8px;margin-bottom:10px;font-size:14px;color:#2a1a12;background:#e8eef5;border:1px solid #8aa0b8}' +
+    '.sc-past .sc-in{background:#f3efe8;border-style:dashed}.sc-past .sc-tick{cursor:default}.sc-past .sc-tick:not(.on){opacity:.55}' +
     '.sc-fishnote{font-size:12.5px;color:#4a3526;margin:2px 2px 10px}' +
     '.sc-sum86{background:#f6dcd9;border:1px solid #c98c86}.sc-sum86 b{color:#7a1218}' +
     '.sc-sumord{background:#f3ead0;border:1px solid #c9b274}.sc-sumord b{color:#5c4300}' +
