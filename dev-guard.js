@@ -83,6 +83,7 @@
       var urlStr = String(url);
       var blocked = (method !== 'GET' && method !== 'HEAD' && urlStr.indexOf('/rest/v1/') !== -1 &&
                      urlStr.indexOf('/rest/v1/rpc/kitchen_master_check') === -1 &&   // a read: master codes must work on DEV too
+                     !/\/rest\/v1\/rpc\/svc_(list|get|marks_get)(\?|$)/.test(urlStr) &&   // Service Sheet READS (its writes stay blocked)
                      !/\/rest\/v1\/rpc\/kd_(check|projects_list|doc_get|doc_list)(\?|$)/.test(urlStr)) ||   // Kitchen Design READS (the writes stay blocked)
                     isMutatingFunctionCall(urlStr);
       if (blocked) {
