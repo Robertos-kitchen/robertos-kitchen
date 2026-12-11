@@ -1420,12 +1420,14 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
     <div class="home-subgroup">Counts &amp; month end</div>
     <button class="home-tile compact" onclick="openStockTake()"><span class="home-code">STK</span><span><span class="home-name">Stock Take</span><span class="home-meta">Monthly inventory count</span></span></button>
     <button class="home-tile compact" onclick="openCrockeryCount()"><span class="home-code">CRCK</span><span><span class="home-name">Crockery Count</span><span class="home-meta">The monthly plate count — what is in the store, what is out in operation, and what we have broken since last time.</span></span></button>
-    <button class="home-tile compact" onclick="openServiceCount()"><span class="home-code">CNT</span><span><span class="home-name">Service Count</span><span class="home-meta">Meat and fish count &mdash; mid-service and end of night</span></span></button>
+    <button class="home-tile compact" type="button" onclick="openServiceManagement()"><span class="home-code">SVC</span><span><span class="home-name">Service Management</span><span class="home-meta">Service Count &middot; Fish of the Day</span></span></button>
     <button class="home-tile compact" onclick="openReports()"><span class="home-code">RPT</span><span><span class="home-name">Reports</span><span class="home-meta">Date, station, item filters</span></span></button>
     <div class="home-subgroup">Menu &amp; food</div>
     <button class="home-tile compact" onclick="openRecipes()"><span class="home-code">RCP</span><span><span class="home-name">Recipes</span><span class="home-meta">Recipe book, create new recipes, recipe card, Food Bible, current menu</span></span></button>
-    <button class="home-tile compact" onclick="openFishDisplay()"><span class="home-code">FISH</span><span><span class="home-name">Fish of the Day</span><span class="home-meta">Raw-bar display, edit &amp; print A3</span></span></button>
     <button class="home-tile compact" type="button" onclick="openServiceSheet()"><span class="home-code">SRV</span><span><span class="home-name">Service Sheet</span><span class="home-meta">Banquets &amp; large bookings &mdash; tables, portions, tick off, print</span></span></button>
+    <!-- Service Count and Fish of the Day now open from Service Management. These two stay,
+         never shown, so the Find box (find.js reads the home tiles) still finds both by name. -->
+    <div style="display:none" aria-hidden="true"><button class="home-tile compact" onclick="openServiceCount()"><span class="home-code">CNT</span><span><span class="home-name">Service Count</span><span class="home-meta">Meat and fish count &mdash; mid-service and end of night</span></span></button><button class="home-tile compact" onclick="openFishDisplay()"><span class="home-code">FISH</span><span><span class="home-name">Fish of the Day</span><span class="home-meta">Raw-bar display, edit &amp; print A3</span></span></button></div>
     <div class="home-subgroup">Team &amp; planning</div>
     <button class="home-tile compact" type="button" onclick="openScheduling()"><span class="home-code">SCH</span><span><span class="home-name">Scheduling</span><span class="home-meta">Weekly roster</span></span></button>
     <button class="home-tile compact" type="button" onclick="openCalendar()"><span class="home-code">CAL</span><span><span class="home-name">Calendar</span><span class="home-meta">Tastings, pushes, lives &mdash; the month ahead</span></span></button>
@@ -1499,6 +1501,8 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
 <div id="dashboard-view" class="ops-view" style="display:none"></div>
 <div id="reports-view" class="ops-view" style="display:none"></div>
 <div id="order-view" class="ops-view" style="display:none"></div>
+<div id="svcmgmt-view" class="ops-view" style="display:none"></div>
+<div id="svc-switch"></div>
 <div id="fish-view" class="ops-view" style="display:none"></div>
 <div id="count-view" class="ops-view" style="display:none"></div>
 <div id="mytasks-view" class="ops-view" style="display:none"></div>
@@ -1620,7 +1624,9 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
 <script src="app.js?v=1796984285"></script>
 <!-- Service Count (the mid-service and night count) and the Weekly Responsibilities box under the
      rota. Both load AFTER app.js: they hang themselves on its screens instead of editing it. -->
-<script src="service-count.js?v=1796984285"></script>
+<script src="service-count.js?v=1797016000"></script>
+<!-- Service Management: the one tile + switch bar over Service Count and Fish of the Day (navigation only) -->
+<script src="service-management.js?v=1797015600"></script>
 <script src="weekly-resp.js?v=1795774774"></script>
 <!-- Find: one box on the home screen for what is already in the app (12 Oct 2026, inbox 873e8292) -->
 <script src="find.js?v=1792584690"></script>

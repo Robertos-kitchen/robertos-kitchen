@@ -10,9 +10,10 @@
 // which changes that one cell inside the document. So two people counting at the
 // same time can never overwrite each other's lines — the fault Fish of the Day had
 // to be repaired for in August cannot happen here by construction.
-// A line counted at 0 portions is put on Fish of the Day's 86 list by the same database
-// function (service_count_sync86), and taken off when it has stock again — the latest
-// count decides (night once it has a number, otherwise mid-service).
+// Service Count and Fish of the Day are INDEPENDENT (Francesco, 11 Dec 2026): nothing here
+// writes to Fish of the Day. The kitchen may count 10 and tell the floor 8. The old automatic
+// 86 link (service_count_sync86, called from service_count_set) was switched off that day;
+// the two pages now sit side by side under Service Management (service-management.js).
 // Reads the tables — never a hardcoded copy of the list.
 // Every day's count stays saved (one sheet row per date, nothing ever deletes it). The Day
 // picker opens any earlier day READ-ONLY (Antonio, Send feedback 11 Dec: "un track… ogni
@@ -178,11 +179,10 @@
       '<div class="sc-bar">' +
         '<div class="sc-tabs" role="tablist">' + Object.keys(SLOTS).map(function(k){
           return '<button type="button" role="tab" aria-selected="' + (k === slot) + '" class="sc-tab' + (k === slot ? ' on' : '') + '" data-slot="' + k + '">' + SLOTS[k] + '</button>'; }).join('') + '</div>' +
-        '<div class="sc-acts"><button type="button" class="sc-btn" data-act="fish">Fish of the Day</button>' +
+        '<div class="sc-acts">' +
         '<button type="button" class="sc-btn" data-act="print">Print</button></div>' +
       '</div>' +
       '<div id="sc-summary">' + summaryHtml() + '</div>' +
-      '<div class="sc-fishnote">A line counted at 0 portions goes onto the 86 list of Fish of the Day by itself, and comes off again when it has stock.</div>' +
       secs.map(function(sec){
         var list = all.filter(function(i){ return i.section === sec; });
         return '<div class="sc-sec' + (past() ? ' sc-past' : '') + '"><div class="sc-sechead"><span>' + esc(sec) + '</span><small>' + list.length + (list.length === 1 ? ' line' : ' lines') + '</small></div>' +
