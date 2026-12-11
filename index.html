@@ -1425,6 +1425,7 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
     <div class="home-subgroup">Menu &amp; food</div>
     <button class="home-tile compact" onclick="openRecipes()"><span class="home-code">RCP</span><span><span class="home-name">Recipes</span><span class="home-meta">Recipe book, create new recipes, recipe card, Food Bible, current menu</span></span></button>
     <button class="home-tile compact" onclick="openFishDisplay()"><span class="home-code">FISH</span><span><span class="home-name">Fish of the Day</span><span class="home-meta">Raw-bar display, edit &amp; print A3</span></span></button>
+    <button class="home-tile compact" type="button" onclick="openServiceSheet()"><span class="home-code">SRV</span><span><span class="home-name">Service Sheet</span><span class="home-meta">Banquets &amp; large bookings &mdash; tables, portions, tick off, print</span></span></button>
     <div class="home-subgroup">Team &amp; planning</div>
     <button class="home-tile compact" type="button" onclick="openScheduling()"><span class="home-code">SCH</span><span><span class="home-name">Scheduling</span><span class="home-meta">Weekly roster</span></span></button>
     <button class="home-tile compact" type="button" onclick="openCalendar()"><span class="home-code">CAL</span><span><span class="home-name">Calendar</span><span class="home-meta">Tastings, pushes, lives &mdash; the month ahead</span></span></button>
@@ -1591,6 +1592,7 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
   function openInterviews(){ lazyLoad('interview-scoring.js?v=1792584690').then(function(){ openInterviews(); }).catch(function(){ alert('Could not load Interviews. Check the connection and try again.'); }); }
   function openArticleCatalogue(){ lazyLoad('article-catalogue.js?v=1792584690').then(function(){ openArticleCatalogue(); }).catch(function(){ alert('Could not load the Article Catalogue. Check the connection and try again.'); }); }
   function openFmcMatch(){ lazyLoad('fmc-match.js?v=1792584690').then(function(){ openFmcMatch(); }).catch(function(){ alert('Could not load Match to FMC. Check the connection and try again.'); }); }
+  function openServiceSheet(){ lazyLoad('service-sheet.js?v=1796966988').then(function(){ openServiceSheet(); }).catch(function(){ alert('Could not load the Service Sheet. Check the connection and try again.'); }); }
   function openCalendar(){ lazyLoad('calendar.js?v=1792584690').then(function(){ openCalendar(); }).catch(function(){ alert('Could not load the Calendar. Check the connection and try again.'); }); }
   function openKitchenDesign(){ location.href = 'kitchen-design.html'; }
   // Menu Development Plan is PARKED, 15 Aug 2026 — the team never adopted it and Danilo
@@ -1650,7 +1652,7 @@ window.FB_INBOX = {
       'recipes-view':'Recipes', 'recipecreate-view':'Recipes — create', 'recipecard-view':'Recipes — a recipe',
       'foodbible-view':'Food bible', 'tasting-view':'Recipes — tasting', 'rnd-view':'Recipes — R&D', 'bizlunch-view':'Recipes — business lunch', 'learning-view':'Learning', 'training-view':'Training', 'maintenance-view':'Maintenance', 'menupdf-view':'Menu PDFs', 'todo-view':'To do',
       'micros-view':'Micros', 'check-view':'Checklist', 'closing-view':'Closing report',
-      'menuplan-view':'Menu development plan', 'calendar-view':'Calendar', 'team-view':'Team survey',
+      'menuplan-view':'Menu development plan', 'calendar-view':'Calendar', 'servicesheet-view':'Service sheet', 'team-view':'Team survey',
       'scheduling-view':'Schedule' };
     try {
       for (var id in NAME) {
