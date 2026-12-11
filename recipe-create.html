@@ -5602,7 +5602,14 @@ function setPriceBox(m){
    menus.set_courses holds only the sharing ones, {"<section>":"share"}; anything not listed
    is a choice. Cost per dish = batchCost() per portion, the same walk every other cost on
    this page uses, each dish rounded to the fils first. A dish with no cost is left out and
-   NAMED, and the total then says "so far" — never a quiet, cheaper-looking figure. */
+   NAMED, and the total then says "so far" — never a quiet, cheaper-looking figure.
+   11 Dec 2026, Chef Andrea (Send feedback b1314b18): "Undo the choice and sharing, we will
+   calculate on the most expensive ahead and we will have an exact cost after the guest choose
+   (like business lunch)". So there is no longer a choice/sharing switch and no average: every
+   course costs its DEAREST dish, the most one guest's set can cost — the same rule the Business
+   lunch request uses (micSetCost, "cost is the dearest set"). The cheapest set is shown beside it
+   as a reference only. menus.set_courses is left in the table and no longer read for the cost
+   (on 11 Dec no menu had a course marked sharing, so nothing a chef saved changes). */
 var SETC = { of:null, state:null, err:null, busy:null, saveErr:null };
 function setCostLoad(menuId){
   if (SETC.of === menuId && SETC.state) return;
@@ -5610,31 +5617,25 @@ function setCostLoad(menuId){
   bxLoad().then(function(){ if (SETC.of === menuId){ SETC.state = 'ready'; render(); } })
     .catch(function(e){ if (SETC.of === menuId){ SETC.state = 'err'; SETC.err = e.message; render(); } });
 }
-/* the database hands jsonb keys back in ITS order (shortest first), not the order they
-   were sent — so two equal choices are compared key by key, never as raw JSON text */
-function setCoursesKey(o){
-  return Object.keys(o || {}).filter(function(k){ return o[k] === 'share'; }).sort().join('\u0001');
-}
-function setIsShare(m, key){ return !!(m && m.set_courses && m.set_courses[key] === 'share'); }
 function setCourseCost(m, gs){
-  var out = { courses:[], total:0, missing:0, open:null };
+  var out = { courses:[], total:0, low:0, missing:0, open:null };
   gs.forEach(function(g){
-    var share = setIsShare(m, g.key), costs = [], miss = [];
+    var costs = [], miss = [];
     g.rs.forEach(function(r){
       var c = MAINS[r.id] ? batchCost(r.id) : { problem:'it is not a dish recipe' };
       if (c.problem) miss.push({ name:r.name, why:c.problem });
       else costs.push(Math.round(c.per*100)/100);
     });
-    var sum = costs.reduce(function(a, b){ return a + b; }, 0);
-    var v = !costs.length ? null : Math.round((share ? sum : sum / costs.length)*100)/100;
-    out.courses.push({ key:g.key, name:g.name, share:share, n:g.rs.length, costs:costs, miss:miss, v:v,
+    var v = !costs.length ? null : Math.max.apply(null, costs);
+    out.courses.push({ key:g.key, name:g.name, n:g.rs.length, costs:costs, miss:miss, v:v,
                        lo:costs.length ? Math.min.apply(null, costs) : null,
                        hi:costs.length ? Math.max.apply(null, costs) : null });
     out.missing += miss.length;
     if (v == null){ if (!out.open) out.open = g.name; }
-    else out.total += v;
+    else { out.total += v; out.low += Math.min.apply(null, costs); }
   });
   out.total = Math.round(out.total*100)/100;
+  out.low = Math.round(out.low*100)/100;
   return out;
 }
 /* is this section sold as a set? it says so itself (a set price, a course already marked),
@@ -5660,25 +5661,19 @@ function setMenuHTML(here, gs){
   if (sc.open)
     top = 'The set cannot be costed yet: nothing in <b>' + esc(sc.open) + '</b> has a cost.';
   else
-    top = 'One guest\'s set costs <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
+    top = 'One guest\'s set costs at most <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
       (net != null ? ' · food cost <b>' + fmt(sc.total/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
                    : ' · type the set price above and the food cost % shows here') + '.' +
       (sc.missing ? ' ' + sc.missing + ' dish' + (sc.missing === 1 ? ' has' : 'es have') +
-                    ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '');
+                    ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '') +
+      '<br><small>Costed on the dearest dish of every course. The cheapest set a guest can pick costs ' +
+      fmt(sc.low) + '; the exact cost comes once the guest has chosen.</small>';
   var rows = sc.courses.map(function(c){
-    var busy = SETC.busy === c.key;
-    var pills = c.n > 1
-      ? '<span class="smp" role="group" aria-label="How ' + esc(c.name) + ' is served">' +
-          '<button data-setcm="' + esc(here.id) + '" data-setck="' + esc(c.key) + '" data-setcv="choice"' +
-            (c.share ? '' : ' class="on" aria-pressed="true"') + (SETC.busy ? ' disabled' : '') + '>Guest chooses one</button>' +
-          '<button data-setcm="' + esc(here.id) + '" data-setck="' + esc(c.key) + '" data-setcv="share"' +
-            (c.share ? ' class="on" aria-pressed="true"' : '') + (SETC.busy ? ' disabled' : '') + '>Sharing</button></span>'
-      : '';
     var say = c.v == null ? 'no dish in it has a cost yet'
       : c.n === 1 ? 'one dish'
-      : c.share ? (busy ? 'saving…' : c.costs.length + ' dishes to share — each one added')
-      : (busy ? 'saving…' : 'average of ' + c.costs.length + ' — cheapest ' + fmt(c.lo) + ', dearest ' + fmt(c.hi));
-    return '<div class="smc"><span class="smn">' + esc(c.name) + '</span>' + pills +
+      : c.costs.length === 1 ? 'only 1 of ' + c.n + ' dishes has a cost'
+      : 'dearest of ' + c.costs.length + (c.costs.length < c.n ? ' costed' : '') + ' — cheapest ' + fmt(c.lo);
+    return '<div class="smc"><span class="smn">' + esc(c.name) + '</span>' +
       '<span class="smv">' + (c.v == null ? '—' : fmt(c.v)) + '</span>' +
       '<span class="sms">' + say + '</span>' +
       c.miss.map(function(x){ return '<span class="smx">' + esc(x.name) + ' — no cost: ' + esc(x.why) + '</span>'; }).join('') +
@@ -14367,35 +14362,6 @@ document.addEventListener('click', function(e){
   if (e.target.closest('[data-kidactcx]')){ S.kidAct = null; render(); return; }
   var sop = e.target.closest('[data-setopen]');
   if (sop){ SETC.open = sop.getAttribute('data-setopen'); render(); return; }
-  var scm = e.target.closest('[data-setcm]');
-  if (scm){
-    if (SETC.busy) return;
-    var cmid = scm.getAttribute('data-setcm'), ckey = scm.getAttribute('data-setck'), cv = scm.getAttribute('data-setcv');
-    var crow = SAVEDMENUS.filter(function(m){ return m.id === cmid; })[0];
-    if (!crow) return;
-    var chad = crow.set_courses || {}, cnext = {};
-    Object.keys(chad).forEach(function(k){ cnext[k] = chad[k]; });
-    if (cv === 'share') cnext[ckey] = 'share'; else delete cnext[ckey];
-    /* a tap that changes nothing writes nothing */
-    if (setCoursesKey(cnext) === setCoursesKey(chad)) return;
-    var cbody = Object.keys(cnext).length ? cnext : null;
-    SETC.busy = ckey; SETC.saveErr = null; render();
-    sb('menus?id=eq.' + cmid + '&select=id,set_courses', { method:'PATCH', prefer:'return=representation',
-         body:{ set_courses:cbody, updated_at:new Date().toISOString() } })
-      .then(function(rows){
-        if (!rows || !rows[0]) throw new Error('nothing came back');
-        if (setCoursesKey(rows[0].set_courses) !== setCoursesKey(cbody)) throw new Error('the change did not save');
-        crow.set_courses = rows[0].set_courses;
-        SETC.busy = null; render();
-        flash(ckey === '__nosec' ? 'Saved.' : ckey + (cv === 'share' ? ' is shared — every dish is added.'
-                                                                     : ' is a choice — the average is used.'));
-      })
-      .catch(function(ex){
-        /* the screen keeps what the server has, not what only this browser thinks */
-        SETC.busy = null; SETC.saveErr = 'Not saved — ' + menuPlain(ex.message); render();
-      });
-    return;
-  }
   var sps = e.target.closest('[data-setprsave]');
   if (sps && !(S.setPr && S.setPr.busy)){
     var sid = sps.getAttribute('data-setprsave');
