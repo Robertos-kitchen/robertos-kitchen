@@ -690,6 +690,17 @@ function toLines(rows){
                sub:l.child_recipe_id };
     });
 }
+/* "No allergens" is something a chef says on the create screen, with his name and the day —
+   method.noalg = { by, at, of }. A blank is still a blank, and any tick outranks it. */
+function noAlgOf(m){
+  var n = m && m.noalg;
+  return (n && typeof n === 'object' && typeof n.at === 'string' && n.at) ? n : null;
+}
+function noAlgBy(n){
+  var d = new Date(n.at);
+  return (n.by || 'the chef') + (isNaN(d) ? '' : ', ' +
+    d.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }));
+}
 function shape(rec, lines){
   return { id:rec.id, name:rec.name || 'Untitled', section:rec.section || '',
     by:rec.created_by_name || '', byUpd:rec.updated_by_name || '', kind:rec.kind,
@@ -710,6 +721,7 @@ function shape(rec, lines){
        so toSteps never sees it, and anything left out of this object does not exist on
        the card or on any sheet printed off it */
     store:(rec.method && rec.method.store) || '',
+    noalg:noAlgOf(rec.method),
     method:toSteps(rec.method), lines:toLines(lines) };
 }
 
@@ -1275,6 +1287,7 @@ function passSquare(key){
       '<div class="pq"><span class="pqk">Allergens</span>' +
         '<span class="pqv sm">' + (alg.length
           ? alg.map(function(x){ return esc(algName(x.k)); }).join(' · ')
+          : R.noalg ? 'No allergens <small>checked by ' + esc(noAlgBy(R.noalg)) + '</small>'
           : '<i>nothing ticked — this card cannot answer an allergy question</i>') + '</span></div>' +
     '</div>';
 }
@@ -1294,7 +1307,10 @@ function storeBox(key){
     '<span class="stt">' + esc(t) + '</span></div>';
 }
 function algBar(key){
-  var l = algFor(key);
+  var l = algFor(key), c = (key === 'dish') ? R : SUBS[key];
+  if (!l.length && c && c.noalg)
+    return '<div class="alg"><span class="algl">Allergens</span><div class="algv">' +
+      '<span class="algi">No allergens</span> <small>checked by ' + esc(noAlgBy(c.noalg)) + '</small></div></div>';
   /* On paper the sources were repeated under every allergen — the same three batch names
      four times over, which turned a two-line box into a third of the page and pushed a
      recipe onto a second sheet. Every source, once, in one line: the same information,
@@ -1853,7 +1869,7 @@ function viewHome(){
       var head = (!mq && d.section !== sec) ? (sec = d.section, '<div class="msec">' + esc(d.section || 'No section') + '</div>') : '';
       var gaps = [];
       if (!hasAny(d.method, ['mise','method','order','plating'])) gaps.push('no method');
-      if (!(d.allAllergens || d.allergens || []).length) gaps.push('no allergens');
+      if (!(d.allAllergens || d.allergens || []).length && !noAlgOf(d.method)) gaps.push('allergens not answered');
       if (!(d.photos || []).length) gaps.push('no photo');
       return head + '<button class="dish" data-open="' + d.id + '">' +
         '<span class="dn">' + esc(d.name) + '</span>' +

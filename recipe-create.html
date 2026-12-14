@@ -2302,7 +2302,7 @@ function applyKind(to){
     if (S.section === 'Prep') S.section = (was.section && was.section !== 'Prep') ? was.section : '';
   }
   S.makesQty = (was.makesQty != null) ? was.makesQty : null; S.mkAsk = null; S.mkDisp = undefined;
-  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.compAsk = false;
+  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.compAsk = false; S.noAlgAsk = false;
   render();
   flash('Now a ' + kindWord(S.kind) + '. Everything you wrote is still here — say what it makes, then Save.');
 }
@@ -2533,7 +2533,7 @@ var FSEC = [
 function emptyMethod(){
   return { mise:'', method:'', order:'', plating:'', pass:'', crockery:'', store:'',
            foh:'', say:'', story:'', ing:'', garnish:'', more:'', code:'', diet:'',
-           cutlery:[], crock:[] };
+           cutlery:[], crock:[], noalg:'' };
 }
 
 /* ───────── allergens ─────────
@@ -2594,6 +2594,53 @@ function inheritedAllergens(){
   });
   return from;
 }
+/* ───── "No allergens" — the answer, not the blank ─────
+   Chef Andrea, 14 Dec 2026, on the Truffle french fries: a dish with none in it and a dish
+   nobody has looked at were the same empty row, so the honest one sat on the missing list
+   for ever and the list stopped meaning anything. So "none" is something a chef SAYS, with
+   his name and the day on it: method.noalg = { by, at, of }.
+
+   `of` is what was in the recipe when he said it. Add or swap an ingredient and the answer
+   no longer covers the dish, so it stops counting until somebody says it again. And a tick
+   always wins — on this recipe or on any batch inside it — because a claim of "none" that
+   outlived a fish stock is the one way this could hurt somebody. */
+function noAlgOf(m){
+  var n = m && m.noalg;
+  return (n && typeof n === 'object' && typeof n.at === 'string' && n.at) ? n : null;
+}
+function algDay(iso){
+  var d = new Date(iso); return isNaN(d) ? '' :
+    d.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
+}
+function noAlgBy(n){ return (n.by || 'the chef') + (algDay(n.at) ? ', ' + algDay(n.at) : ''); }
+function algRowKeys(){
+  var out = [];
+  realRows().forEach(function(r){
+    var k = r.code || String(r.name || r.raw || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (k && out.indexOf(k) < 0) out.push(k);
+  });
+  return out.sort();
+}
+/* does the answer still cover what is on this sheet? */
+function noAlgHolds(){
+  var n = noAlgOf(S.method);
+  return !!n && !(S.allergens || []).length && !Object.keys(inheritedAllergens()).length &&
+         JSON.stringify(n.of || []) === JSON.stringify(algRowKeys());
+}
+/* just before a save: an answer that no longer holds is not written */
+function noAlgSettle(){ if (noAlgOf(S.method) && !noAlgHolds()) S.method.noalg = ''; }
+/* batches inside this recipe that nobody has answered for either way */
+function batchesUnsaid(){
+  var out = [], seen = {};
+  (function walk(ids){
+    ids.forEach(function(id){
+      var b = BATCH[id]; if (!b || seen[id]) return; seen[id] = 1;
+      if (!batchAllergens(id).length && !noAlgOf(b)) out.push(b.name);
+      walk(b.lines.map(function(l){ return l.child_recipe_id; }).filter(Boolean));
+    });
+  })((S.rows || []).filter(function(r){ return isMine(r.code); }).map(function(r){ return idOf(r.code); }));
+  return out;
+}
 /* Whatever came back from the database, make it the four boxes and nothing else —
    plus `foh`, the line the floor reads. There is no description column on `recipes`
    and adding one needs SQL run by hand; a key in this jsonb needs nothing, works
@@ -2622,6 +2669,9 @@ function normMethod(m){
        PostgREST, where a malformed uuid is a 400 on the whole save. */
     if (Array.isArray(m.crock)) out.crock = m.crock.filter(function(c){
       return typeof c === 'string' && /^[0-9a-f-]{36}$/i.test(c); }).slice(0,12);
+    var na = noAlgOf(m);
+    if (na) out.noalg = { by:String(na.by || ''), at:na.at,
+      of:(Array.isArray(na.of) ? na.of : []).filter(function(x){ return typeof x === 'string'; }) };
   }
   /* same rule as the cutlery: only the two words the chips can actually say. Anything
      else came from a bad write, and a made-up word here would print on a waiter's page */
@@ -2950,6 +3000,7 @@ function whoPicked(w){
 }
 /* Save — the recipe, then its lines. Never a stored cost: it re-costs off the stock take every time. */
 function saveRecipe(){
+  noAlgSettle();
   var head = {
     kind: S.kind, name: S.name.trim(), section: S.section || null,
     /* The picker shows kg selected and the panel says "PER KG", but `S.makesUnit` is
@@ -3314,7 +3365,7 @@ function unparkAt(i){
      the recipe on screen (see parkedNote), and it leaves the list when it is saved. */
   savePark();
   newRecipe();
-  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.compWas = null;
+  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.noAlgAsk = false; S.compWas = null;
   S.id = p.id || null; S.kind = p.kind; S.name = p.name || ''; S.section = p.section || '';
   S.text = p.text || ''; S.price = p.price;
   S.makesQty = p.makesQty; S.makesUnit = p.makesUnit; S.mkDisp = undefined;
@@ -3407,7 +3458,7 @@ function newRecipe(){
   S.who = WHO ? { emp_id:WHO.emp_id, name:WHO.name } : null;
   S.whoUpd = null; S.whoAt = null; S.whoOpen = false; S.whoAsked = false;
   /* what the OTHER kind held belongs to the recipe that has just left the screen */
-  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.compWas = null;
+  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.noAlgAsk = false; S.compWas = null;
   /* A dish on no menu shows up on no card at all — so a new one starts on the menu
      that is running. Untick it if it belongs somewhere else; it is one tap either
      way, and the other way round is a dish nobody can find. */
@@ -3477,7 +3528,7 @@ function hvLineSay(l){
 }
 var HVM = { method:'Method', plating:'Plating', story:'Story', foh:'Menu line', ing:'Ingredients for the guest',
             say:'Say it like this', garnish:'Garnish', crockery:'Crockery', crock:'Crockery picked',
-            cutlery:'Cutlery', mise:'Mise en place', more:'More information', pass:'Pass time',
+            cutlery:'Cutlery', noalg:'No allergens', mise:'Mise en place', more:'More information', pass:'Pass time',
             store:'How to store', code:'Dish code', diet:'Diet', order:'Order' };
 function hvTxt(v){
   if (v == null || v === '') return '';
@@ -3498,7 +3549,11 @@ function hvDiff(a, b){
   put('Makes', makes(a), makes(b));
   put('Menu price', price(a), price(b));
   put('Menus', list(a.menus), list(b.menus));
-  put('Allergens', list(a.allergens), list(b.allergens));
+  function alg(r){
+    if ((r.allergens || []).length) return list(r.allergens);
+    var n = noAlgOf(r.method); return n ? 'no allergens, said by ' + (n.by || 'the chef') : 'not answered';
+  }
+  put('Allergens', alg(a), alg(b));
   put('Put away', a.archived ? 'yes' : 'no', b.archived ? 'yes' : 'no');
   function keyed(lines){
     var seen = {}, m = {}, order = [];
@@ -3516,6 +3571,7 @@ function hvDiff(a, b){
   var ma = a.method || {}, mb = b.method || {}, ks = Object.keys(ma);
   Object.keys(mb).forEach(function(k){ if (ks.indexOf(k) < 0) ks.push(k); });
   ks.forEach(function(k){
+    if (k === 'noalg') return;                 /* said on the Allergens line above */
     if (JSON.stringify(ma[k] == null ? '' : ma[k]) === JSON.stringify(mb[k] == null ? '' : mb[k])) return;
     var x = hvTxt(ma[k]), y = hvTxt(mb[k]);
     var cx = x.length > 70 ? x.slice(0, 70) + '…' : x, cy = y.length > 70 ? y.slice(0, 70) + '…' : y;
@@ -3992,7 +4048,7 @@ function loadBatches(){
   return Promise.all([
     /* removed batches are loaded too — a recipe that still links one must keep the link
        and say so, not quietly drop the line the next time it is saved */
-    sb('recipes?kind=eq.batch&select=id,name,makes_qty,makes_unit,archived,allergens'),
+    sb('recipes?kind=eq.batch&select=id,name,makes_qty,makes_unit,archived,allergens,noalg:method->noalg'),
     /* typed_text and stock_name ride along for the Micros workbook's recipe sheets —
        a line whose code has since dropped off the stock take still has to show the
        chef's own words rather than an empty cell. `order` so the sheet reads in the
@@ -4003,7 +4059,7 @@ function loadBatches(){
     BATCH = {};
     (both[0]||[]).forEach(function(r){
       BATCH[r.id] = { name:r.name, makesQty:r.makes_qty, makesUnit:r.makes_unit||'kg',
-                      archived:!!r.archived, allergens:r.allergens||[], lines:[] };
+                      archived:!!r.archived, allergens:r.allergens||[], noalg:r.noalg||'', lines:[] };
     });
     (both[1]||[]).forEach(function(l){ if (BATCH[l.recipe_id]) BATCH[l.recipe_id].lines.push(l); });
     rebuildMYB();
@@ -4187,18 +4243,18 @@ function allIssuesOf(r){
     }
     if (S.rmenus && !(S.rmenus[r.id] || []).length) out.push({ key:'menu', sec:'menu', s:'not on a menu' });
     /* Everything else on this list is money or a blank box. This one is the only thing
-       here that can hurt somebody, and it was never checked: a dish with nothing ticked
-       prints "no allergens" to the floor, and a waiter reads that as "there are none",
-       not as "nobody has said yet". The card in the guest's hand already claims what is
+       here that can hurt somebody: with nothing ticked the floor's page says it cannot
+       answer an allergy question. It leaves this list two ways — something is ticked, or a
+       chef has said "No allergens" on the recipe (see noAlgOf). The card in the guest's hand already claims what is
        in it — so where the menu prints letters and the recipe ticks nothing, say so. */
-    if (!dishAllergens(r).length){
+    if (!dishAllergens(r).length && !noAlgOf(r.method)){
       var mi = MENUITEMS && MENUITEMS.filter(function(x){ return x.recipe_id === r.id; })[0];
       var lt = mi && (mi.menu_letters || []).filter(function(k){ return 'RVH'.indexOf(k) < 0; });
       out.push({ key:'allerg', hard:false, sec:'allerg',
         s: lt && lt.length
-             ? 'no allergens ticked — the card prints ' +
+             ? 'allergens not answered — the card prints ' +
                lt.map(function(k){ return MENULETTER[k] || k; }).join(', ')
-             : 'no allergens ticked — the floor is told there are none' });
+             : 'allergens not answered — tick them, or press “No allergens” if it has none' });
     }
   }
   return out;
@@ -4254,8 +4310,8 @@ function compSet(on){
 
 /* ═════════ "not needed" ═════════
    Some of what Needs finishing lists is not missing at all. A dish that is not sold has
-   no menu price; an amuse that goes straight out has no pass time; a plain grilled
-   vegetable has no allergens to tick. Those dishes sat on the list for ever, and a list
+   no menu price; an amuse that goes straight out has no pass time; a plate of
+   fruit has no method. Those dishes sat on the list for ever, and a list
    with permanent residents on it is a list people stop reading — which costs more than
    the thing it was nagging about. Antonio asked for a way to close them, 28 Aug 2026.
 
@@ -4291,7 +4347,9 @@ function loadWaivers(){
 }
 function waivedAt(id, key){ var w = key && WAIVERS[id]; return (w && w[key]) || null; }
 /* what may be set aside: it has a key, and it is not one of the hard ones */
-function canWaive(i){ return !!i.key && !i.hard; }
+/* ⚠ not the allergens. Setting them aside cleared this list while the floor's page went on
+   saying nobody had answered. "No allergens" on the recipe is the answer, and it clears both. */
+function canWaive(i){ return !!i.key && !i.hard && i.key !== 'allerg'; }
 /* still to do — what every caller of issuesOf() has always meant */
 function issuesOf(r){
   return allIssuesOf(r).filter(function(i){ return !(canWaive(i) && waivedAt(r.id, i.key)); });
@@ -4465,6 +4523,9 @@ function stateSummary(rs){
 function issueChip(r, i){
   var chip = '<em class="'+(i.hard?'h ':'')+(i.sec?'go':'')+'"'+(i.sec?' data-sec="'+i.sec+'"':'')+
     (i.sec?' title="Open ‘'+esc(r.name)+'’ where this is fixed"':'')+'>'+esc(i.s)+'</em>';
+  if (i.key === 'allerg')
+    return '<span class="tp">' + chip + '<em class="wv" data-sec="allerg" ' +
+      'title="Open ‘'+esc(r.name)+'’ and press No allergens">has none</em></span>';
   if (!canWaive(i)) return chip;
   return '<span class="tp">' + chip +
     '<em class="wv" data-wv="'+i.key+'" data-wvr="'+r.id+'" ' +
@@ -4495,12 +4556,8 @@ function waiveNames(){
       'background:#fff;color:var(--ink);width:100%;box-sizing:border-box">' +
     '<button id="wvtypeok">Use this name</button></div>';
 }
-/* The one question worth stopping for. Everything else on this list is a blank box, and
-   setting a blank box aside costs nothing if it turns out to be wrong. This one is not,
-   and the code already said so: a dish with nothing ticked prints "no allergens" to the
-   floor, and a waiter reads that as "there are none". So it is asked as the claim it
-   actually is, in words. The name is asked here too the first time in a session — a
-   judgement with nobody's name on it is the thing this module was built to stop. */
+/* Asks the name the first time in a session — a judgement with nobody's name on it is the
+   thing this module was built to stop. The allergens never come here: see canWaive(). */
 function waivePane(){
   if (!S.waiveAsk) return '';
   var a = S.waiveAsk;
@@ -4511,13 +4568,8 @@ function waivePane(){
   return '<div class="pane linkp">' +
     '<div class="q">Not needed on ‘' + esc(r.name) + '’?</div>' +
     '<div class="msub">' + esc(i.s) + '</div>' +
-    (a.key === 'allerg'
-      ? '<div class="todo"><b>This one says you have checked the dish, not that nobody has ' +
-        'looked.</b> The Food Bible prints “no allergens” to the floor either way, and a waiter ' +
-        'reads that as “there are none”. Set it aside only if you know there are none in it — ' +
-        'including everything the batches inside it carry.</div>'
-      : '<div class="msub">It stays on the row with your name on it, and one tap puts it back ' +
-        'whenever you want.</div>') +
+    '<div class="msub">It stays on the row with your name on it, and one tap puts it back ' +
+      'whenever you want.</div>' +
     (w && w.name
       ? '<div class="msub">As <b>' + esc(w.name) + '</b> · ' +
         '<em style="font-style:normal;text-decoration:underline;cursor:pointer" id="wvwho">not you?</em></div>'
@@ -7331,7 +7383,7 @@ function openRecipe(id){
   ]).then(function(both){
     var rec = both[0] && both[0][0]; if (!rec) throw new Error('that recipe is no longer there');
     S.whole = true;          /* read straight off the record — the sheet holds all of it */
-    S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.compWas = null;
+    S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.noAlgAsk = false; S.compWas = null;
     S.id = rec.id; S.kind = rec.kind; S.name = rec.name || ''; S.section = rec.section || '';
     S.makesQty = rec.makes_qty; S.makesUnit = rec.makes_unit; S.mkDisp = undefined;
     S.price = rec.menu_price; S.text = '';
@@ -12676,12 +12728,14 @@ function fohViewHTML(){
          and this is the one field on the page a guest's answer comes off. So with
          nothing ticked the floor is not shown a clean list — it is told it does not
          know, and to come and ask. */
-      '<div class="falg' + (all.length ? '' : ' none') + '">' +
+      '<div class="falg' + (all.length || noAlgHolds() ? '' : ' none') + '">' +
         (all.length
           ? '<b>Contains</b> ' + all.map(function(k){ return esc(allergenName(k)); }).join(' · ')
-          : '<b>Not ticked yet</b> — the floor’s page will say it cannot answer an allergy ' +
-            'question and to ask the kitchen. If the dish really carries none, tick nothing ' +
-            'and it stays that way; it never claims the dish is clear on its own.') +
+          : noAlgHolds()
+          ? '<b>No allergens</b> — checked by ' + esc(noAlgBy(noAlgOf(S.method)))
+          : '<b>Not answered yet</b> — the floor’s page will say it cannot answer an allergy ' +
+            'question and to ask the kitchen. If the dish really carries none, press ' +
+            '<b>No allergens</b> on the recipe.') +
       '</div>' +
       (function(){
         var cut = (S.method && S.method.cutlery) || [];
@@ -12725,15 +12779,45 @@ function algInner(){
          full on the Contains line underneath, which has the width for it. */
       return '<button class="ach'+(on?' on':'')+(viaB?' via':'')+'" data-alg="'+a.k+'"' +
         (viaB ? ' title="comes in from '+esc(viaB.join('; '))+'"' : '') + '>' + esc(a.t) + '</button>';
-    }).join('') + '</div>' +
+    }).join('') +
+      (!all.length && realRows().length
+        ? '<button class="ach nonealg'+(noAlgHolds()?' on':'')+'" id="noalg">No allergens</button>' : '') +
+    '</div>' +
+    (!all.length ? noAlgAskHTML() : '') +
     (all.length
       ? '<div class="acon"><b>Contains</b> ' + all.map(function(k){
           return '<span class="aitem">'+esc(allergenName(k)) +
             (inh[k] ? ' <span class="asrc">from '+esc(inh[k].join('; '))+'</span>' : '') + '</span>';
         }).join('<span class="adot">·</span>') + '</div>'
-      : '<div class="acon none">Nothing ticked yet — this recipe will show <b>no allergens</b> to the floor. ' +
-        'If that is right, leave it; if it is not, tap them above.</div>') +
+      : noAlgHolds()
+      ? '<div class="acon"><b>No allergens</b> — checked by ' + esc(noAlgBy(noAlgOf(S.method))) +
+        '. The floor is told there are none.</div>'
+      : noAlgOf(S.method)
+      ? '<div class="acon none">' + esc(noAlgOf(S.method).by || 'The chef') + ' said <b>no allergens</b>, but the ' +
+        'ingredients have changed since. Check it again and press <b>No allergens</b>, or tap what is in it.</div>'
+      : S.noAlgAsk ? ''
+      : '<div class="acon none">Not answered yet — the floor is told to ask the kitchen. Tap what is in it, ' +
+        'or press <b>No allergens</b> if there are none.</div>') +
     (S.kind === 'main' ? dietInner(all) : '');
+}
+/* asked once, in the panel, because a waiter will repeat the answer to a guest */
+function noAlgAskHTML(){
+  if (!S.noAlgAsk || noAlgHolds()) return '';
+  var un = batchesUnsaid();
+  return '<div class="acon"><b>No allergens in ‘' + esc((S.name || '').trim() || 'this recipe') + '’?</b><br>' +
+    'You have checked every ingredient, every batch in it and the oil it is fried in. ' +
+    'The floor will be told there are none, with your name.' +
+    (un.length ? '<div style="margin-top:8px;color:var(--vino)">Nobody has answered for ' +
+      (un.length === 1 ? 'this batch inside it' : 'these batches inside it') + ': <b>' +
+      un.map(esc).join('</b>, <b>') + '</b>.</div>' : '') +
+    /* WHO, never S.who: S.who is who WROTE the recipe, and this is who checked it */
+    (WHO && WHO.name
+      ? '<div style="margin-top:8px">As <b>' + esc(WHO.name) + '</b> · ' +
+        '<em style="font-style:normal;text-decoration:underline;cursor:pointer" id="wvwho">not you?</em></div>'
+      : '<div style="margin-top:8px">Who has checked it?</div>' + waiveNames()) +
+    '<div class="maaskb" style="margin-top:10px">' +
+      (WHO && WHO.name ? '<button class="okb" id="noalgok">Yes, no allergens</button>' : '') +
+      '<button class="newr" style="margin:0" id="noalgcx">Cancel</button></div></div>';
 }
 /* ── vegetarian / vegan ──
    The same shape as the allergens and on the same box, because it is the same kind of
@@ -14093,9 +14177,9 @@ document.addEventListener('click', function(e){
     var wvId = wv.dataset.wvr, wvKey = wv.dataset.wv;
     /* Straight through when we already know who is standing here and the item is an
        ordinary blank box. Antonio asked to be able to CLOSE these; a confirm box on every
-       one of six chips is the thing that would stop him bothering. The allergens are the
-       one exception, and the first one of a session asks the name. */
-    if (wvKey !== 'allerg' && WHO && WHO.name){
+       one of six chips is the thing that would stop him bothering. The first one of a
+       session asks the name. */
+    if (WHO && WHO.name){
       var wr = S.saved.filter(function(x){ return x.id === wvId; })[0];
       var wi = wr && allIssuesOf(wr).filter(function(y){ return y.key === wvKey; })[0];
       waiveSet(wvId, wvKey, true);
@@ -14265,7 +14349,23 @@ document.addEventListener('click', function(e){
   if (alg){
     var k = alg.dataset.alg, at = S.allergens.indexOf(k);
     if (at > -1) S.allergens.splice(at,1); else S.allergens.push(k);
+    S.noAlgAsk = false;
+    if (S.method) S.method.noalg = '';          /* a tick and "none" cannot both be true */
     drawAlg(); return;
+  }
+  if (e.target.id === 'noalg'){
+    if (noAlgHolds()) S.method.noalg = '';
+    else { S.noAlgAsk = true; if (!STAFF) loadStaff().then(drawAlg); }
+    drawAlg(); return;
+  }
+  if (e.target.id === 'noalgcx'){ S.noAlgAsk = false; drawAlg(); return; }
+  if (e.target.id === 'noalgok'){
+    if (!S.method) S.method = emptyMethod();
+    if (!WHO || !WHO.name) return;
+    S.method.noalg = { by:WHO.name, at:new Date().toISOString(), of:algRowKeys() };
+    S.noAlgAsk = false; drawAlg();
+    flash('‘' + ((S.name || '').trim() || 'This recipe') + '’ has no allergens. Press Save to keep it.');
+    return;
   }
 
   /* ── vegetarian / vegan — one at most, tap again to take it off ── */

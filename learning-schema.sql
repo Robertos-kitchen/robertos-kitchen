@@ -392,7 +392,12 @@ begin
         array_remove(array[
           case when r.kind = 'batch' and coalesce(trim(r.method->>'store'),'') = '' then 'how it is stored' end,
           case when r.kind = 'main' and coalesce(trim(r.method->>'crockery'),'') = '' then 'the plate' end,
-          case when r.kind = 'main' and not (r.id = any(al.ids)) then 'allergens' end,
+          -- the plate is written down but the team cannot be shown it
+          case when r.kind = 'main' and coalesce(trim(r.method->>'crockery'),'') <> ''
+                and learn_plate_shot(trim(r.method->>'crockery')) is null
+               then 'a photo of the plate on the crockery shelf' end,
+          case when r.kind = 'main' and not (r.id = any(al.ids))
+                and coalesce(r.method->'noalg'->>'at','') = '' then 'allergens' end,
           case when r.kind = 'main' and jsonb_array_length(coalesce(r.photos,'[]'::jsonb)) = 0 then 'a photo' end
         ], null) missing
       from recipes r, (select coalesce(array_agg(recipe_id),'{}') ids from learn_recipe_facts() where kind = 'allerg') al

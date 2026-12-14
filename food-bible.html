@@ -831,6 +831,10 @@ function fromRecipe(rec, allergens){
        and a made-up word must not print on this page. */
     diet:(m.diet === 'vegan' || m.diet === 'vegetarian') ? m.diet : '',
     allergens:allergens,
+    /* "No allergens", said by a chef on the create sheet with his name and the day. A blank
+       is still a blank, and anything ticked — here or on a batch — outranks it. */
+    noalg:(!allergens.length && m.noalg && typeof m.noalg === 'object' && typeof m.noalg.at === 'string' && m.noalg.at)
+      ? m.noalg : null,
     cutlery:Array.isArray(m.cutlery) ? m.cutlery : [],
     at:rec.updated_at || null,
     sample:{}
@@ -1317,7 +1321,9 @@ function sheet(d){
           ? '<div class="chips">' + ALLERGENS.filter(function(a){
               return d.allergens.indexOf(a.k) >= 0; }).map(function(a){
               return '<span class="chip hit">'+esc(a.t)+'</span>'; }).join('') + '</div>'
-          : '<div class="unknown">Not ticked yet — this page cannot answer an allergy question. ' +
+          : d.noalg
+          ? '<div class="chips"><span class="chip hit">No allergens</span></div>'
+          : '<div class="unknown">Not answered yet — this page cannot answer an allergy question. ' +
             'Ask the kitchen before you serve it.</div>') + '</div>' +
       /* Only what the chef ticked, same as the allergens above. Nine pieces of cutlery
          printed so the three that matter can be picked out is a table laid wrong by a
@@ -1340,7 +1346,11 @@ function sheet(d){
          dish contains it" back when all fourteen were on the page; now that only the
          ticked ones are, a legend about filling-in is describing a page that no longer
          exists. */
-      (d.allergens.length ? 'Everything listed is in the dish' : 'No allergens ticked on this recipe yet') +
+      (d.allergens.length ? 'Everything listed is in the dish'
+        : d.noalg ? 'No allergens — checked by ' + esc(d.noalg.by || 'the chef') +
+            (isNaN(new Date(d.noalg.at)) ? '' : ', ' + new Date(d.noalg.at).toLocaleDateString('en-GB',
+              { day:'numeric', month:'short', year:'numeric' }))
+        : 'Allergens not answered on this recipe yet') +
       '</span>' +
       (d.at ? '<span>Recipe last changed ' + esc(when(d.at)) + '</span>' : '') +
       '<span class="r">Ticked by the chef on the recipe — never guessed</span></div>' +
