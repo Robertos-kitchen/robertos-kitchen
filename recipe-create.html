@@ -780,6 +780,14 @@ table.sheet tr.main:not(.sel):hover td.w .nm{text-decoration:underline;text-deco
   color:var(--oliva);padding:7px 11px;font-size:11.5px}
 .pr{background:transparent;border:none;border-bottom:1.5px solid var(--vino);color:var(--vino);font-family:var(--serif);font-size:22px;width:78px;text-align:right;outline:none;padding:1px 4px}
 .pr::placeholder{color:rgba(65,2,7,.35)}
+/* complimentary — a dish given away (Chef Andrea, 14 Dec 2026) */
+.foot .compb{margin:-6px 0 -3px 10px;vertical-align:middle;min-height:32px;font-family:var(--sans);font-size:12px;font-weight:600;
+  color:var(--vino);background:rgba(65,2,7,.07);border:1px solid var(--vino);border-radius:4px;padding:6px 11px;cursor:pointer}
+.foot .compb:hover{background:rgba(65,2,7,.15)}
+.foot .compv{white-space:nowrap}
+.foot .compask{flex:1 1 100%;margin:0}
+.foot .compask .cxb{opacity:1;font-weight:600}
+@media (pointer:coarse),(max-width:640px){ .foot .compb,.foot .compask .okb,.foot .compask .cxb{min-height:44px;font-size:13px} }
 
 .dropin.add{flex-wrap:wrap;align-items:flex-end}
 .dcell.wide{width:190px}
@@ -2294,7 +2302,7 @@ function applyKind(to){
     if (S.section === 'Prep') S.section = (was.section && was.section !== 'Prep') ? was.section : '';
   }
   S.makesQty = (was.makesQty != null) ? was.makesQty : null; S.mkAsk = null; S.mkDisp = undefined;
-  S.kindAsk = null; S.kindStop = null; S.kindBusy = false;
+  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.compAsk = false;
   render();
   flash('Now a ' + kindWord(S.kind) + '. Everything you wrote is still here — say what it makes, then Save.');
 }
@@ -2323,7 +2331,8 @@ function kindBarInner(){
       '<div class="kt"><b>' + esc(nm || 'This recipe') + '</b> is a main recipe. Make it a batch recipe?</div>' +
       '<div class="kw">' + keeps + ' What changes:<ul>' +
         '<li>Say what it makes in <b>kg, L or pieces</b> instead of portions — the number is asked again, because 4 portions is not 4 kg.</li>' +
-        (S.price != null ? '<li>The menu price (<b>' + fmt(S.price) + ' AED</b>) comes off — a batch is not ordered.</li>' : '') +
+        (isComp(S.price) ? '<li>It stops being <b>complimentary</b> — a batch is not ordered.</li>'
+          : S.price != null ? '<li>The menu price (<b>' + fmt(S.price) + ' AED</b>) comes off — a batch is not ordered.</li>' : '') +
         (onm.length ? '<li>It comes off <b>' + onm.map(esc).join('</b> and <b>') + '</b>.</li>' : '') +
         '<li>Plating, the pass, the crockery and the Food Bible boxes are put away. <b>What you typed in them is kept</b> and comes straight back if you change it back.</li>' +
         '<li><b>How to store it</b> joins the sheet — a batch is made ahead and put away, a dish is not.</li>' +
@@ -3305,7 +3314,7 @@ function unparkAt(i){
      the recipe on screen (see parkedNote), and it leaves the list when it is saved. */
   savePark();
   newRecipe();
-  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {};
+  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.compWas = null;
   S.id = p.id || null; S.kind = p.kind; S.name = p.name || ''; S.section = p.section || '';
   S.text = p.text || ''; S.price = p.price;
   S.makesQty = p.makesQty; S.makesUnit = p.makesUnit; S.mkDisp = undefined;
@@ -3398,7 +3407,7 @@ function newRecipe(){
   S.who = WHO ? { emp_id:WHO.emp_id, name:WHO.name } : null;
   S.whoUpd = null; S.whoAt = null; S.whoOpen = false; S.whoAsked = false;
   /* what the OTHER kind held belongs to the recipe that has just left the screen */
-  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {};
+  S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.compWas = null;
   /* A dish on no menu shows up on no card at all — so a new one starts on the menu
      that is running. Untick it if it belongs somewhere else; it is one tap either
      way, and the other way round is a dish nobody can find. */
@@ -3483,7 +3492,7 @@ function hvDiff(a, b){
   function put(label, x, y){ if (x !== y) out.push([label, x, y]); }
   function list(v){ return (Array.isArray(v) && v.length) ? v.slice().sort().join(', ') : 'none'; }
   function makes(r){ return r.makes_qty == null ? 'not set' : hvNum(r.makes_qty) + (r.makes_unit ? ' ' + r.makes_unit : ''); }
-  function price(r){ return r.menu_price == null ? 'none' : hvNum(r.menu_price); }
+  function price(r){ return r.menu_price == null ? 'none' : isComp(r.menu_price) ? 'complimentary' : hvNum(r.menu_price); }
   put('Name', a.name || '', b.name || '');
   put('Section', a.section || 'none', b.section || 'none');
   put('Makes', makes(a), makes(b));
@@ -4169,7 +4178,7 @@ function allIssuesOf(r){
       var mip = MENUITEMS && MENUITEMS.filter(function(x){
         return x.recipe_id === r.id && x.price != null; })[0];
       if (mip && Number(mip.price) !== Number(r.menu_price))
-        out.push({ key:'pricegap', sec:'price', s:'the card prints ' + mip.price + ', this recipe says ' + r.menu_price });
+        out.push({ key:'pricegap', sec:'price', s:'the card prints ' + mip.price + ', this recipe says ' + (isComp(r.menu_price) ? 'complimentary' : r.menu_price) });
     }
     if (S.rmenus && !(S.rmenus[r.id] || []).length) out.push({ key:'menu', sec:'menu', s:'not on a menu' });
     /* Everything else on this list is money or a blank box. This one is the only thing
@@ -4189,6 +4198,55 @@ function allIssuesOf(r){
   }
   return out;
 }
+/* ═════════ complimentary ═════════
+   A dish the guest is given and never charged for: the petit four, the welcome bite. Chef
+   Andrea, 14 Dec 2026, on Almond Pizzicotti: "a button complimentary where the kitchen
+   doesn't take revenue … a message for confirming has to come out as a double check".
+   Until then a 0 typed in the price box was thrown away, so the dish read as one nobody
+   had priced and sat on Needs finishing for ever.
+
+   It is a menu price of exactly 0. null still means "nobody has said", and the two are
+   never mixed: the ONLY way a 0 gets onto a sheet is the yes in this question. Typing 0
+   asks the same question instead of being dropped. What the dish COSTS is untouched; there
+   is just no food cost %, because there is no revenue to hold it against. */
+function isComp(price){ return price != null && price !== '' && Number(price) === 0; }
+function typedZero(v){ return /^\s*0+([.,]0*)?\s*$/.test(String(v == null ? '' : v)); }
+function compAskHTML(each, atLeast){
+  if (!S.compAsk || S.kind !== 'main' || isComp(S.price)) return '';
+  return '<div class="kindask compask" id="compask" role="alertdialog" aria-labelledby="compq">' +
+    '<div class="kt" id="compq"><b>' + esc((S.name || '').trim() || 'This dish') + '</b> is complimentary — are you sure?</div>' +
+    '<div class="kw">The guest gets it free and <b>the kitchen takes no revenue</b> for it.<ul>' +
+      (S.price != null ? '<li>The menu price of <b>' + fmt(S.price) + ' AED</b> comes off.</li>' : '') +
+      '<li>There is no food cost %. ' + (each == null ? 'What it costs to make still counts.'
+        : 'It still costs the kitchen <b>' + (atLeast ? 'at least ' : '') + fmt(each) + ' AED</b> a portion.') + '</li>' +
+      '<li>Needs finishing stops asking for its menu price.</li>' +
+    '</ul>Nothing is written to the database until you press Save.</div>' +
+    '<button class="okb" id="compyes">Yes, it is complimentary</button> ' +
+    '<button class="cxb" id="compno">No, go back</button></div>';
+}
+function compAsk(){
+  S.compAsk = true; foot();
+  var e = $('compask'); if (e && e.scrollIntoView) e.scrollIntoView({ block:'nearest' });
+}
+/* Save waits for the answer: a question left open on the screen is not a yes or a no. */
+function compPending(){
+  if (!S.compAsk || S.kind !== 'main' || isComp(S.price)) return false;
+  S.footShut = false; foot();
+  var e = $('compask'); if (e && e.scrollIntoView) e.scrollIntoView({ block:'nearest' });
+  flash('Answer the question first — is this dish complimentary?');
+  return true;
+}
+function compSet(on){
+  if (S.kind !== 'main') return;
+  if (on){ S.compWas = S.price || null; S.price = 0; }
+  else { S.price = S.compWas || null; S.compWas = null; }
+  S.compAsk = false;
+  foot();
+  if (!on){ var b = $('pr'); if (b){ b.focus(); b.select(); } }
+  flash(on ? '‘' + ((S.name || '').trim() || 'This dish') + '’ is complimentary — no revenue. Press Save to keep it.'
+           : 'Not complimentary any more — ' + (S.price ? 'the price is back to ' + fmt(S.price) + ' AED.' : 'type its menu price.') + ' Press Save to keep it.');
+}
+
 /* ═════════ "not needed" ═════════
    Some of what Needs finishing lists is not missing at all. A dish that is not sold has
    no menu price; an amuse that goes straight out has no pass time; a plain grilled
@@ -7268,7 +7326,7 @@ function openRecipe(id){
   ]).then(function(both){
     var rec = both[0] && both[0][0]; if (!rec) throw new Error('that recipe is no longer there');
     S.whole = true;          /* read straight off the record — the sheet holds all of it */
-    S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {};
+    S.kindAsk = null; S.kindStop = null; S.kindBusy = false; S.kindStash = {}; S.compAsk = false; S.compWas = null;
     S.id = rec.id; S.kind = rec.kind; S.name = rec.name || ''; S.section = rec.section || '';
     S.makesQty = rec.makes_qty; S.makesUnit = rec.makes_unit; S.mkDisp = undefined;
     S.price = rec.menu_price; S.text = '';
@@ -7941,7 +7999,7 @@ function useImported(f){
   S.text    = f.lines.join(',\n') + ',';         /* a comma per line — one line is one ingredient */
   S.method  = parseMethod(f.method || '');
   if (f.makesQty != null){ S.makesQty = f.makesQty; S.makesUnit = f.makesUnit; S.mkDisp = undefined; }
-  if (f.price != null && S.kind === 'main') S.price = f.price;
+  if (f.price && S.kind === 'main') S.price = f.price;   /* a 0 in a file is not a yes — see isComp() */
   S.imported = { how:f.how, noUnit:f.noUnit||[], where:f.where||'',
                  costing:!!f.costing, subs:f.subs||[],
                  makes:(f.makesQty!=null ? f.makesQty+' '+f.makesUnit : null), price:f.price||null };
@@ -8133,7 +8191,7 @@ function runWorkbook(){
         kind: R.kind, name: R.name, section: R.section,
         makes_qty: R.f.makesQty != null ? R.f.makesQty : null,
         makes_unit: R.f.makesQty != null ? R.f.makesUnit : (R.kind === 'main' ? 'portions' : null),
-        menu_price: R.kind === 'main' && R.f.price != null ? R.f.price : null,
+        menu_price: R.kind === 'main' && R.f.price ? R.f.price : null,
         method: R.method, photos: [], updated_at: new Date().toISOString()
       };
       /* a file brought in by Antonio is Antonio's work, all four rows of it */
@@ -9191,7 +9249,7 @@ function render(){
               return '<button class="trow" data-linkpick="'+r.id+'"'+(t?' data-taken="1"':'')+'>' +
                 '<span class="tn">'+esc(r.name)+'</span>' +
                 '<span class="tk">'+(r.section?esc(r.section):'no section')+
-                  (r.menu_price != null ? ' · '+r.menu_price : '')+'</span>' +
+                  (r.menu_price == null ? '' : ' · '+(isComp(r.menu_price) ? 'complimentary' : r.menu_price))+'</span>' +
                 '<span class="ti"><em'+(t?' class="h"':' class="go"')+'>'+
                   (t ? 'already linked to ‘'+esc(t)+'’ — linking it here moves it'
                      : 'link it')+'</em></span>' +
@@ -9525,7 +9583,7 @@ function render(){
             /* no price on the dish is not a gap: Aung needs the cost, and a set menu is
                priced per set, not per dish (Francesco, 28 Sep 2026) */
             '<span class="micnum">'+(r.price==null?'<i class="nil">—</i>':fmt(r.price))+
-              '<span class="miclbl">price</span></span>' +
+              '<span class="miclbl">'+(isComp(r.price)?'complimentary':'price')+'</span></span>' +
             /* the same figure the form's own formula gives — the menu price with service and
                VAT taken back out (÷ 1.155). It is what the cost % is worked against, so it is
                shown rather than left to be worked out from the other two. */
@@ -12626,7 +12684,8 @@ function fohViewHTML(){
           ? '<div class="fcut"><b>Set</b> ' + cut.map(esc).join(' · ') + '</div>'
           : '<div class="fcut none">No cutlery ticked — the waiter’s page cannot say what to lay.</div>';
       })() +
-      (S.price != null ? '<div class="fprice">' + fmt(S.price) + ' <small>AED</small></div>' : '') +
+      (isComp(S.price) ? '<div class="fprice">Complimentary</div>'
+        : S.price != null ? '<div class="fprice">' + fmt(S.price) + ' <small>AED</small></div>' : '') +
     '</div>' +
     '<button class="newr" id="backtokitchen">‹ Back to the recipe</button></div>';
 }
@@ -13321,7 +13380,8 @@ function foot(){
     f.innerHTML = '<div class="slim" id="footopen">' +
       '<span class="sv">'+(short_?'at least ':'')+fmt(t.total)+' <small>AED</small></span>' +
       (S.kind==='main'
-        ? '<span class="sv">'+(fc==null?'—':(short_?'at least ':'')+fmt(fc,1)+'%')+' <small>FOOD COST</small></span>'
+        ? (isComp(S.price) ? '<span class="sv">Complimentary <small>NO REVENUE</small></span>'
+          : '<span class="sv">'+(fc==null?'—':(short_?'at least ':'')+fmt(fc,1)+'%')+' <small>FOOD COST</small></span>')
         : '<span class="sv">'+(each==null?'—':(short_?'at least ':'')+fmt(each))+' <small>PER '+esc(mu.replace('pcs','PIECE').toUpperCase())+'</small></span>') +
       (needsSaying ? '<span class="sflag">'+needsSaying+'</span>' : '') +
       '<span class="sopenb">Open the costing ▼</span></div>';   /* it opens downward now */
@@ -13334,11 +13394,17 @@ function foot(){
     (S.kind==='main'
       ? '<div><div class="l">Makes</div><div class="v">'+mkIn+' <small>PORTIONS</small></div></div>' +
         '<div><div class="l">Each portion</div><div class="v">'+(each==null?'—':least(fmt(each)))+' <small>AED</small></div></div>' +
-        '<div><div class="l">Menu price</div><div class="v"><input class="pr" id="pr" inputmode="decimal" placeholder="—" value="'+(S.price==null?'':S.price)+'"></div></div>' +
-        '<div><div class="l">Food cost</div><div class="v">'+(fc==null?'—':least(fmt(fc,1)+'%'))+'</div></div>'
+        (isComp(S.price)
+          ? '<div><div class="l">Menu price</div><div class="v compv">Complimentary' +
+              '<button class="compb" id="compoff">It has a price</button></div></div>' +
+            '<div><div class="l">Food cost</div><div class="v compv">No revenue</div></div>'
+          : '<div><div class="l">Menu price</div><div class="v"><input class="pr" id="pr" inputmode="decimal" placeholder="—" value="'+(S.price==null?'':S.price)+'">' +
+              '<button class="compb" id="compon">Complimentary</button></div></div>' +
+            '<div><div class="l">Food cost</div><div class="v">'+(fc==null?'—':least(fmt(fc,1)+'%'))+'</div></div>')
       : '<div><div class="l">Makes</div><div class="v">'+mkIn+' '+muSel+'</div></div>' +
         '<div><div class="l">Per '+mu.replace('pcs','piece')+'</div><div class="v">'+(each==null?'—':least(fmt(each)))+' <small>AED</small></div></div>') +
     '</div>' +
+    compAskHTML(each, short_) +
     (mkAsk
       ? '<div class="todo"><b>'+esc(mkAsk.typed)+' — is that ' +
         '<span class="fix" data-mkamt="'+mkAsk.big+'">'+mkAsk.big+'</span> or ' +
@@ -13367,7 +13433,12 @@ function foot(){
     '<button class="sshut" id="footshut">Put it away ▲</button>' +
     '</div>';
   padForFoot();
-  liveInput('pr', function(v){ S.price   = readAmt(v)||null; });
+  /* a typed 0 is a question, never a price on its own — see isComp(). Until it is answered
+     the price that was there stays, so "No" puts back exactly what he had. */
+  liveInput('pr', function(v){
+    S.compAsk = typedZero(v);
+    if (!S.compAsk) S.price = readAmt(v)||null;
+  });
   liveInput('mk', function(v){
     S.mkAsk = thousandsAsk(v);
     var q = S.mkAsk ? null : (readAmt(v)||null);
@@ -13689,6 +13760,10 @@ document.addEventListener('click', function(e){
     return;
   }
   if (e.target.closest('#kindcx')){ closeKind(); return; }
+  if (e.target.id === 'compon'){ compAsk(); return; }
+  if (e.target.id === 'compyes'){ compSet(true); return; }
+  if (e.target.id === 'compno'){ S.compAsk = false; foot(); return; }
+  if (e.target.id === 'compoff'){ compSet(false); return; }
   var kt = e.target.closest('[data-kindto]');
   if (kt){ applyKind(kt.getAttribute('data-kindto')); return; }
   var k = e.target.closest('[data-k]');
@@ -13989,7 +14064,7 @@ document.addEventListener('click', function(e){
        heading here invented a section nobody uses and put a family on the Micros form
        that Micros has never heard of. */
     S.kind = 'main'; S.name = mi.name; S.section = mi.recipe_section || '';
-    S.price = mi.price == null ? null : Number(mi.price);
+    S.price = Number(mi.price) || null;
     /* THE MENU IT IS PRINTED ON, not the one that happens to be running. newRecipe()
        ticks the running menu, which is right for a dish typed from nothing and wrong
        here: start a Christmas dish while the a la carte is running and it went onto
@@ -14140,7 +14215,7 @@ document.addEventListener('click', function(e){
   if (e.target.id === 'sbsave' || e.target.id === 'sbsavego'){
     /* One tap short of a save, not a save that failed: nothing has been sent, nothing
        is at risk, and the strip is already open and marked by the time he looks up. */
-    if (askWhoFirst()) return;
+    if (compPending() || askWhoFirst()) return;
     var goAfter = e.target.id === 'sbsavego';
     /* Hold the button itself, not e.target read back later: a save that fails has to
        give it back, or one bad moment on the network leaves a dead button with an
@@ -15210,7 +15285,7 @@ $('act').addEventListener('click', function(){
   }
   /* Same one tap the save bar asks for, asked in the same place — the strip on the
      sheet — so it does not matter which of the two Saves he reached for. */
-  if (askWhoFirst()) return;
+  if (compPending() || askWhoFirst()) return;
   b.dataset.busy = '1'; b.textContent = 'Saving…';
   saveRecipe().then(function(){
     delete b.dataset.busy; b.textContent = 'Saved ✓';
