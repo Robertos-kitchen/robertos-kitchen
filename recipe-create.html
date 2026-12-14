@@ -4099,15 +4099,20 @@ function dishAllergens(r){
    no reason to know was the right one. `sec` is a key in JUMPAT below. */
 /* a menu is sold by the tier or the set, not by the plate, when it is a canapé menu (its own name, or the
    name of the menu it is a section of, starts "canap" — "canape" > "Canapes Portici 170 aed") or it carries
-   a set price (the Business lunch months, menus.set_price). Put-away menus and the "Archive…" shelf do not
-   count as a place the dish is sold. */
+   a set price (the Business lunch months, menus.set_price), or it is the Sunday Brunch (Chef Andrea,
+   14 Dec 2026: "the single dishes has no price the full menu has it"). Put-away menus and the "Archive…"
+   shelf do not count as a place the dish is sold. Nor does the folder a section sits in, when the dish is
+   on the section too: "Promotion" > "Sunday Brunch", "Business lunch" > "December 2026" — the section is
+   where it is sold, and the folder never carries a price. The Sunday report (recipe-report) carries the
+   same rule; change both or neither. */
 function onlySoldAsASet(id){
   var live = ((S.rmenus && S.rmenus[id]) || []).map(function(mid){
     return SAVEDMENUS.filter(function(x){ return x.id === mid; })[0];
   }).filter(function(m){ return m && !m.archived && !/^archive/i.test(String(m.name)); });
+  live = live.filter(function(m){ return !live.some(function(x){ return x.parent_id === m.id; }); });
   return live.length > 0 && live.every(function(m){
     var p = m.parent_id && SAVEDMENUS.filter(function(x){ return x.id === m.parent_id; })[0];
-    return m.set_price != null || /^canap/i.test(String(m.name)) || !!(p && /^canap/i.test(String(p.name)));
+    return m.set_price != null || /^(canap|sunday brunch)/i.test(String(m.name)) || !!(p && /^(canap|sunday brunch)/i.test(String(p.name)));
   });
 }
 function allIssuesOf(r){
