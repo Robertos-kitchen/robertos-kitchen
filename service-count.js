@@ -20,7 +20,10 @@
 // giorno resta salvato") — an old count must never move today's 86 list or order ticks.
 // ══════════════════════════════════════════════════════════════════════════
 (function(){
-  var SECTIONS = ['Meat', 'Fish', 'Business Lunch', 'Brunch'];
+  // the headings live in service_count_sections since 14 Dec 2026, so the kitchen can change them
+  // (Antonio, Send feedback 12 Dec: "modificare le main sections della lista"). A removed section is
+  // only hidden: its lines and numbers stay, and "Put back" brings it all back.
+  var sections = [], secFailed = false, editSecs = false, secBusy = false;
   var SLOTS = { mid: 'Mid-service', night: 'End of night' };
   var items = [], docs = { mid: {}, night: {} }, slot = 'mid', bizDate = null;
   var loadFailed = false, pending = 0, pollTimer = null, askDel = null, timers = {};
@@ -44,7 +47,7 @@
   function past(){ return !!viewDate && viewDate !== bizDate; }
   function dayLabel(d, long){ return new Date(d + 'T12:00:00').toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
   function cell(s, id){ return (docs[s] && docs[s][id]) || {}; }
-  function typing(){ var a = document.activeElement; return !!(a && a.classList && a.classList.contains('sc-in')); }
+  function typing(){ var a = document.activeElement; return !!(a && a.classList && (a.classList.contains('sc-in') || ((a.classList.contains('sc-add') || a.classList.contains('sc-secadd')) && a.value))); }
 
   // Any other screen opening must close this one. The app keeps its own list of
   // screens in two places; rather than edit both, this screen takes itself down.
@@ -63,7 +66,8 @@
     var res = await Promise.all([
       sb.from('service_count_items').select('*').eq('active', true).order('sort_order').order('created_at'),
       sb.from('service_count_sheet').select('slot,doc').eq('biz_date', shownDate()),
-      sb.from('service_count_sheet').select('biz_date,slot').lt('biz_date', bizDate).order('biz_date', { ascending: false }).limit(400)
+      sb.from('service_count_sheet').select('biz_date,slot').lt('biz_date', bizDate).order('biz_date', { ascending: false }).limit(400),
+      sb.from('service_count_sections').select('*').order('sort_order').order('created_at')
     ]);
     loadFailed = !!(res[0].error || res[1].error);
     if (!res[2].error){
@@ -72,6 +76,8 @@
       (res[2].data || []).forEach(function(r){ if (!seen[r.biz_date]){ seen[r.biz_date] = []; pastDays.push(r.biz_date); } seen[r.biz_date].push(r.slot); });
       pastDays = pastDays.map(function(d){ return { date: d, slots: seen[d] }; });
     }
+    secFailed = !!res[3].error;
+    if (!secFailed) sections = res[3].data || [];
     if (res[0].error) warn('The count list could not be loaded — reopen Service Count.');
     else items = res[0].data || [];
     if (res[1].error) warn('Today’s count could not be loaded — reopen before typing, so nothing is lost.');
@@ -91,7 +97,19 @@
       }
     }
   }
-  function lines(){ return past() ? items.concat(extraItems) : items; }
+  function liveSecs(){ return sections.filter(function(x){ return x.active; }); }
+  function hiddenSec(name){ return sections.some(function(x){ return !x.active && x.name === name; }); }
+  // today: the lines of the sections in use. An earlier day also keeps a removed section's lines, if they were counted
+  function lines(){
+    var kept = items.filter(function(i){ return !hiddenSec(i.section) || (past() && (docs.mid[i.id] || docs.night[i.id])); });
+    return past() ? kept.concat(extraItems) : kept;
+  }
+  function secNames(all){
+    var out = liveSecs().map(function(x){ return x.name; });
+    sections.forEach(function(x){ if (!x.active && all.some(function(i){ return i.section === x.name; })) out.push(x.name); });
+    all.forEach(function(i){ if (out.indexOf(i.section) < 0) out.push(i.section); });
+    return out;
+  }
 
   // ── one cell, saved on its own ─────────────────────────────────────────────
   async function save(id, field, value){
@@ -125,13 +143,106 @@
     var r = await sb.from('service_count_items').insert({ section: section, name: name, sort_order: ord }).select().single();
     if (r.error || !r.data){ warn('The line could not be added — check the connection.'); return; }
     items.push(r.data); render();
-    var f = document.querySelector('.sc-add[data-sec="' + section + '"]'); if (f) f.focus();
+    var f = Array.prototype.filter.call(document.querySelectorAll('.sc-add'), function(x){ return x.dataset.sec === section; })[0]; if (f) f.focus();
   }
   async function removeItem(id){
     if (readOnly()){ warn('DEV site is read-only — the line was not removed.'); return; }
     var r = await sb.from('service_count_items').update({ active: false }).eq('id', id);
     if (r.error){ warn('The line could not be removed — check the connection.'); return; }
     items = items.filter(function(i){ return i.id !== id; }); askDel = null; render();
+  }
+
+  // ── the sections themselves ────────────────────────────────────────────────
+  function cleanName(v){ return String(v || '').trim().replace(/\s+/g, ' ').slice(0, 40); }
+  function secById(id){ return sections.filter(function(x){ return x.id === id; })[0]; }
+  function secByName(n){ return sections.filter(function(x){ return x.name.toLowerCase() === n.toLowerCase(); })[0]; }
+  // every change is written, then read back: what is on screen is what the database holds
+  async function secWrite(what, run){
+    if (secBusy) return false;
+    if (readOnly()){ warn('DEV site is read-only — the sections were not changed.'); return false; }
+    secBusy = true;
+    var ok = false;
+    try { var res = await run(); ok = !res.error; if (res.error) console.warn('sections:', what, res.error); } catch (e){ console.warn(e); }
+    if (!ok) warn('The section was not ' + what + ' — check the connection and try again.');
+    await load(); secBusy = false; if (shown()) render();
+    return ok;
+  }
+  async function addSection(name){
+    name = cleanName(name); if (!name) return;
+    var had = secByName(name);
+    if (had && had.active){ warn('"' + had.name + '" is already a section.'); return; }
+    if (had){ await putBack(had.id); return; }
+    var ord = sections.reduce(function(m, x){ return Math.max(m, x.sort_order || 0); }, 0) + 1;
+    await secWrite('added', function(){ return sb.from('service_count_sections').insert({ name: name, sort_order: ord }); });
+  }
+  function putBack(id){
+    var ord = sections.reduce(function(m, x){ return Math.max(m, x.sort_order || 0); }, 0) + 1;
+    return secWrite('put back', function(){ return sb.from('service_count_sections').update({ active: true, sort_order: ord }).eq('id', id); });
+  }
+  async function renameSection(id){
+    var x = secById(id); if (!x) return;
+    var v = await kAskText({ title: 'Rename ' + x.name, body: 'Its lines and today’s numbers stay where they are.', value: x.name, ok: 'Save', check: function(t){
+      t = cleanName(t); if (!t) return 'Write a name.';
+      var o = secByName(t); if (o && o.id !== id) return '"' + o.name + '" is already a section' + (o.active ? '.' : ' (removed — put it back instead).');
+      return ''; } });
+    v = cleanName(v); if (!v || v === x.name) return;
+    await secWrite('renamed', function(){ return sb.rpc('service_count_section_rename', { p_id: id, p_name: v }); });
+  }
+  async function removeSection(id){
+    var x = secById(id); if (!x) return;
+    if (liveSecs().length < 2){ warn('The count needs at least one section.'); return; }
+    var n = items.filter(function(i){ return i.section === x.name; }).length;
+    var yes = await kAsk({ title: 'Remove ' + x.name + '?', body: (n ? (n === 1 ? 'Its 1 line leaves' : 'Its ' + n + ' lines leave') + ' the count too. ' : '') + 'Earlier days stay as they were, and you can put it back from Edit sections.', ok: 'Remove', danger: true });
+    if (yes) await secWrite('removed', function(){ return sb.from('service_count_sections').update({ active: false }).eq('id', id); });
+  }
+  function sectionsPanel(){
+    var gone = sections.filter(function(x){ return !x.active; });
+    return '<div class="sc-edit"><div class="sc-edithead">Sections</div><div class="sc-seclist">' +
+      liveSecs().map(function(x){
+        return '<div class="sc-secrow" data-secid="' + x.id + '" title="Drag to reorder"><span class="sc-grip" aria-hidden="true">⠿</span><span class="sc-secname">' + esc(x.name) + '</span>' +
+          '<button type="button" class="sc-btn" data-secren="' + x.id + '" aria-label="Rename ' + esc(x.name) + '">Rename</button>' +
+          '<button type="button" class="sc-btn" data-secdel="' + x.id + '" aria-label="Remove ' + esc(x.name) + '">Remove</button></div>'; }).join('') + '</div>' +
+      '<div class="sc-addrow"><input class="sc-add sc-secadd" maxlength="40" placeholder="Add a section…" aria-label="Add a section" autocomplete="off"><button type="button" class="sc-btn" data-act="secadd">Add</button></div>' +
+      (gone.length ? '<div class="sc-gone"><b>Removed</b>' + gone.map(function(x){ return '<button type="button" class="sc-btn" data-secback="' + x.id + '">' + esc(x.name) + ' · Put back</button>'; }).join('') + '</div>' : '') +
+      '</div>';
+  }
+  // drag: measured once on grab, the row is glued to the finger, the list is only touched on the drop
+  var drag = null;
+  function dragDown(e){
+    var row = e.target.closest ? e.target.closest('.sc-secrow') : null;
+    if (!row || drag || secBusy || e.target.closest('button') || (e.button && e.button !== 0)) return;
+    var rows = Array.prototype.slice.call(row.parentNode.children), from = rows.indexOf(row);
+    if (rows.length < 2) return;
+    e.preventDefault();
+    var box = rows.map(function(x){ var b = x.getBoundingClientRect(); return { top: b.top + window.scrollY, h: b.height }; });
+    drag = { row: row, rows: rows, box: box, from: from, to: from, y0: e.pageY, pid: e.pointerId };
+    try { row.setPointerCapture(e.pointerId); } catch (x){}
+    row.classList.add('sc-held');
+    document.addEventListener('pointermove', dragMove, { passive: false });
+    document.addEventListener('pointerup', dragUp, true);
+    document.addEventListener('pointercancel', dragUp, true);
+  }
+  function dragMove(e){
+    if (!drag || e.pointerId !== drag.pid) return;
+    e.preventDefault();
+    var d = drag, me = d.box[d.from], last = d.box[d.box.length - 1];
+    var dy = Math.max(d.box[0].top - me.top, Math.min(last.top + last.h - me.h - me.top, e.pageY - d.y0));
+    var top = me.top + dy, bottom = top + me.h, to = d.from;
+    d.box.forEach(function(b, i){ var mid = b.top + b.h / 2; if (i < d.from && top < mid) to = Math.min(to, i); if (i > d.from && bottom > mid) to = Math.max(to, i); });
+    d.to = to;
+    d.row.style.transform = 'translateY(' + dy + 'px)';
+    d.rows.forEach(function(x, i){ if (i === d.from) return;
+      x.style.transform = i < d.from && i >= to ? 'translateY(' + me.h + 'px)' : i > d.from && i <= to ? 'translateY(-' + me.h + 'px)' : ''; });
+  }
+  function dragUp(e){
+    if (!drag || e.pointerId !== drag.pid) return;
+    document.removeEventListener('pointermove', dragMove, { passive: false });
+    document.removeEventListener('pointerup', dragUp, true);
+    document.removeEventListener('pointercancel', dragUp, true);
+    var d = drag; drag = null;
+    if (e.type === 'pointercancel' || d.to === d.from){ d.rows.forEach(function(x){ x.style.transform = ''; }); d.row.classList.remove('sc-held'); return; }
+    var ids = d.rows.map(function(x){ return x.dataset.secid; }); ids.splice(d.to, 0, ids.splice(d.from, 1)[0]);
+    secWrite('moved', function(){ return sb.rpc('service_count_section_order', { p_ids: ids }); });
   }
 
   // ── what the count says ────────────────────────────────────────────────────
@@ -165,8 +276,7 @@
   function render(){
     var h = host();
     var dateLabel = dayLabel(shownDate());
-    var secs = SECTIONS.slice(), all = lines();
-    all.forEach(function(i){ if (secs.indexOf(i.section) < 0) secs.push(i.section); });
+    var all = lines(), secs = secNames(all);
     var dayOpts = '<option value="">Today</option>' + pastDays.map(function(p){
       var what = p.slots.length > 1 ? 'mid + night' : (p.slots[0] === 'night' ? 'night' : 'mid');
       return '<option value="' + esc(p.date) + '"' + (p.date === viewDate ? ' selected' : '') + '>' + esc(dayLabel(p.date)) + ' · ' + what + '</option>'; }).join('');
@@ -180,8 +290,10 @@
         '<div class="sc-tabs" role="tablist">' + Object.keys(SLOTS).map(function(k){
           return '<button type="button" role="tab" aria-selected="' + (k === slot) + '" class="sc-tab' + (k === slot ? ' on' : '') + '" data-slot="' + k + '">' + SLOTS[k] + '</button>'; }).join('') + '</div>' +
         '<div class="sc-acts">' +
-        '<button type="button" class="sc-btn" data-act="print">Print</button></div>' +
+        '<button type="button" class="sc-btn" data-act="print">Print</button>' +
+        (past() || secFailed ? '' : '<button type="button" class="sc-btn' + (editSecs ? ' on' : '') + '" data-act="secs" aria-expanded="' + editSecs + '">' + (editSecs ? 'Done' : 'Edit sections') + '</button>') + '</div>' +
       '</div>' +
+      (editSecs && !past() && !secFailed ? sectionsPanel() : '') +
       '<div id="sc-summary">' + summaryHtml() + '</div>' +
       secs.map(function(sec){
         var list = all.filter(function(i){ return i.section === sec; });
@@ -196,7 +308,7 @@
   function print(){
     var d = docs[slot] || {};
     var dateLabel = dayLabel(shownDate(), true), all = lines();
-    var secs = SECTIONS.slice(); all.forEach(function(i){ if (secs.indexOf(i.section) < 0) secs.push(i.section); });
+    var secs = secNames(all);
     var body = secs.map(function(sec){
       var list = all.filter(function(i){ return i.section === sec; });
       var rows = list.map(function(i){ var c = d[i.id] || {};
@@ -227,8 +339,10 @@
       var row = t.closest('.sc-row'); if (row && t.dataset.f === 'portions') row.classList.toggle('sc-out', isZero(t.value));
       saveSoon(t.dataset.id, t.dataset.f, t.value.trim());
     });
+    h.addEventListener('pointerdown', dragDown);
     h.addEventListener('keydown', function(e){
       var t = e.target; if (e.key !== 'Enter' || !t.classList) return;
+      if (t.classList.contains('sc-secadd')){ e.preventDefault(); addSection(t.value); return; }
       if (t.classList.contains('sc-add')){ e.preventDefault(); var v = t.value; t.value = ''; addItem(t.dataset.sec, v); return; }
       if (!t.classList.contains('sc-in')) return;
       e.preventDefault();
@@ -244,6 +358,11 @@
       var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
       if (b.dataset.slot){ slot = b.dataset.slot; askDel = null; try { sessionStorage.setItem('sc-slot-' + bizDate, slot); } catch (x){} refresh(true); return; }
       if (b.dataset.act === 'print'){ print(); return; }
+      if (b.dataset.act === 'secs'){ editSecs = !editSecs; render(); return; }
+      if (b.dataset.act === 'secadd'){ addSection(b.parentNode.querySelector('.sc-secadd').value); return; }
+      if (b.dataset.secren){ renameSection(b.dataset.secren); return; }
+      if (b.dataset.secdel){ removeSection(b.dataset.secdel); return; }
+      if (b.dataset.secback){ putBack(b.dataset.secback); return; }
       if (b.dataset.act === 'today'){ viewDate = null; askDel = null; refresh(true); return; }
       if (past() && (b.dataset.t || b.dataset.addsec || b.dataset.del || b.dataset.delyes)) return;
       if (b.dataset.act === 'fish'){ if (typeof openFishDisplay === 'function') openFishDisplay(); return; }
@@ -256,7 +375,7 @@
         if (row){ row.querySelectorAll('.sc-tick').forEach(function(x){ var isOn = (cell(slot, id)[x.dataset.t] === '1'); x.classList.toggle('on', isOn); x.setAttribute('aria-pressed', String(isOn)); }); }
         summary(); return;
       }
-      if (b.dataset.addsec){ var inp = h.querySelector('.sc-add[data-sec="' + b.dataset.addsec + '"]'); if (inp){ var v = inp.value; inp.value = ''; addItem(b.dataset.addsec, v); } return; }
+      if (b.dataset.addsec){ var inp = b.parentNode.querySelector('.sc-add'); if (inp){ var v = inp.value; inp.value = ''; addItem(b.dataset.addsec, v); } return; }
       if (b.dataset.del){ askDel = b.dataset.del; render(); return; }
       if (b.dataset.delno){ askDel = null; render(); return; }
       if (b.dataset.delyes){ removeItem(b.dataset.delyes); return; }
@@ -266,7 +385,7 @@
   // another tablet's lines arrive here; never while someone is typing or a save is on its way
   async function refresh(force){
     if (!shown()) return;
-    if (!force && (past() || typing() || pending || Object.keys(timers).length || askDel)) return;
+    if (!force && (past() || typing() || pending || Object.keys(timers).length || askDel || editSecs)) return;
     await load(); if (shown() && (force || !typing())) render();
   }
   function stopPoll(){ if (pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
@@ -279,7 +398,7 @@
     var fl = document.getElementById('foot-label'); if (fl) fl.textContent = 'Service Count';
     h.innerHTML = STYLE + '<div class="ops-title">Service Count</div><div class="ops-subtitle">Loading…</div>';
     wire();
-    viewDate = null;
+    viewDate = null; editSecs = false;
     await load();
     var saved = null; try { saved = sessionStorage.getItem('sc-slot-' + bizDate); } catch (x){}
     // the first count is at mid-service; from 6 in the evening (Dubai) it opens on the night count
@@ -297,6 +416,14 @@
     '.sc-acts{display:flex;gap:8px;flex-wrap:wrap}' +
     '.sc-btn{padding:9px 14px;min-height:40px;border-radius:7px;border:1.5px solid var(--vino);background:transparent;color:var(--vino);font-size:12.5px;font-weight:600;cursor:pointer;font-family:var(--font-sans)}' +
     '.sc-btn:hover{background:var(--vino);color:#fbf3e9}' +
+    '.sc-btn.on{background:var(--vino);color:#fbf3e9}' +
+    '.sc-edit{background:#f7f1e7;border:1.5px solid var(--vino);border-radius:10px;margin-bottom:14px}' +
+    '.sc-edithead{padding:10px 14px 4px;font-family:var(--font-serif);font-size:20px;color:var(--vino)}' +
+    '.sc-secrow{display:flex;align-items:center;gap:8px;padding:7px 12px;min-height:56px;box-sizing:border-box;background:#f7f1e7;border-bottom:1px solid var(--sabbia-dark);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .16s}' +
+    '.sc-secrow.sc-held{transition:none;position:relative;z-index:2;cursor:grabbing;background:#fff;box-shadow:0 6px 18px rgba(65,2,7,.28)}' +
+    '.sc-grip{color:#5e4636;font-size:20px;line-height:1}' +
+    '.sc-secname{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px;font-weight:600;color:#2a1a12}' +
+    '.sc-gone{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 12px 12px;color:#2a1a12}.sc-gone b{font-size:11px;letter-spacing:1.6px;text-transform:uppercase}' +
     '.sc-sum{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:14px;line-height:1.45;color:#2a1a12}' +
     '.sc-sum b{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;white-space:nowrap}' +
     '.sc-daybar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px}' +
