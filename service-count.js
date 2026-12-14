@@ -18,8 +18,15 @@
 // Every day's count stays saved (one sheet row per date, nothing ever deletes it). The Day
 // picker opens any earlier day READ-ONLY (Antonio, Send feedback 11 Dec: "un track… ogni
 // giorno resta salvato") — an old count must never move today's 86 list or order ticks.
+// SIGN-OFF (Antonio, Send feedback 12 Dec 2026): every chef de partie on shift checks the count and
+// signs it with their own employee number, mid-service and end of night apart.
+//   • who must sign = CDP and Demi CDP (DCDP) marked Working on that day's rota. Both, because they
+//     cover each other: on some days no CDP is on shift at all. Read from staff + roster, never a list here.
+//   • service_count_ack keeps name, time and a copy of the count AS SIGNED, written only by the database
+//     function service_count_sign. A line changed after a signature shows by name against that person.
 // ══════════════════════════════════════════════════════════════════════════
 (function(){
+  var SIGN_START = '2026-12-14';   // no sign-off existed before this day, so earlier days are not "missing" one
   // the headings live in service_count_sections since 14 Dec 2026, so the kitchen can change them
   // (Antonio, Send feedback 12 Dec: "modificare le main sections della lista"). A removed section is
   // only hidden: its lines and numbers stay, and "Put back" brings it all back.
@@ -28,6 +35,7 @@
   var items = [], docs = { mid: {}, night: {} }, slot = 'mid', bizDate = null;
   var loadFailed = false, pending = 0, pollTimer = null, askDel = null, timers = {};
   var viewDate = null, pastDays = [], extraItems = [];   // viewDate null = today
+  var acks = [], crew = [], crewFromRota = true, signErr = false, signFor = null, signMsg = '', signing = false, signCode = '';
 
   function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function host(){
@@ -47,7 +55,7 @@
   function past(){ return !!viewDate && viewDate !== bizDate; }
   function dayLabel(d, long){ return new Date(d + 'T12:00:00').toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
   function cell(s, id){ return (docs[s] && docs[s][id]) || {}; }
-  function typing(){ var a = document.activeElement; return !!(a && a.classList && (a.classList.contains('sc-in') || ((a.classList.contains('sc-add') || a.classList.contains('sc-secadd')) && a.value))); }
+  function typing(){ var a = document.activeElement; return !!(a && a.classList && (a.classList.contains('sc-in') || a.classList.contains('sc-code') || ((a.classList.contains('sc-add') || a.classList.contains('sc-secadd')) && a.value))); }
 
   // Any other screen opening must close this one. The app keeps its own list of
   // screens in two places; rather than edit both, this screen takes itself down.
@@ -67,8 +75,13 @@
       sb.from('service_count_items').select('*').eq('active', true).order('sort_order').order('created_at'),
       sb.from('service_count_sheet').select('slot,doc').eq('biz_date', shownDate()),
       sb.from('service_count_sheet').select('biz_date,slot').lt('biz_date', bizDate).order('biz_date', { ascending: false }).limit(400),
-      sb.from('service_count_sections').select('*').order('sort_order').order('created_at')
+      sb.from('service_count_sections').select('*').order('sort_order').order('created_at'),
+      sb.from('service_count_ack').select('*').eq('biz_date', shownDate()).order('signed_at'),
+      sb.from('staff').select('id,name,designation,station_key,sort_order,active'),
+      sb.from('roster').select('staff_id,status').eq('work_date', shownDate())
     ]);
+    signErr = !!(res[4].error || res[5].error || res[6].error);
+    if (!signErr) setCrew(res[4].data || [], res[5].data || [], res[6].data || []);
     loadFailed = !!(res[0].error || res[1].error);
     if (!res[2].error){
       var seen = {};
@@ -103,6 +116,105 @@
   function lines(){
     var kept = items.filter(function(i){ return !hiddenSec(i.section) || (past() && (docs.mid[i.id] || docs.night[i.id])); });
     return past() ? kept.concat(extraItems) : kept;
+  }
+
+  // ── the chefs' sign-off ────────────────────────────────────────────────────
+  function isCdp(d){ return /^(d\.?\s*)?c\.?\s*d\.?\s*p\.?$|chef de partie/i.test(String(d || '').trim()); }
+  function setCrew(a, staff, rota){
+    acks = a;
+    var cdps = staff.filter(function(p){ return isCdp(p.designation); }), st = {};
+    rota.forEach(function(r){ st[r.staff_id] = r.status; });
+    crewFromRota = rota.length > 0;      // no rota saved for the day: ask every chef de partie, and say so
+    crew = cdps.filter(function(p){ return crewFromRota ? st[p.id] === 'working' : p.active; })
+      .sort(function(x, y){ return (x.sort_order || 0) - (y.sort_order || 0) || String(x.name).localeCompare(String(y.name)); });
+  }
+  function hasCount(s){ var d = docs[s] || {}; return Object.keys(d).some(function(id){ var c = d[id] || {}; return String(c.kg || '').trim() !== '' || String(c.portions || '').trim() !== ''; }); }
+  function ackOf(s, id){ return acks.filter(function(a){ return a.slot === s && a.staff_id === id; })[0] || null; }
+  function changedSince(a){
+    var was = a.doc || {}, now = docs[a.slot] || {}, seen = {}, out = [];
+    Object.keys(was).concat(Object.keys(now)).forEach(function(id){
+      if (seen[id]) return; seen[id] = 1;
+      var x = was[id] || {}, y = now[id] || {};
+      if (['kg', 'portions', 'order', 'dont'].some(function(f){ return String(x[f] || '').trim() !== String(y[f] || '').trim(); })){
+        var i = lines().filter(function(l){ return l.id === id; })[0]; out.push(i ? i.name : 'a line since taken off the list'); }
+    });
+    return out;
+  }
+  function signState(s){
+    var ok = [], again = [], miss = [];
+    crew.forEach(function(p){ var a = ackOf(s, p.id); if (!a) miss.push(p); else if (changedSince(a).length) again.push(p); else ok.push(p); });
+    return { ok: ok, again: again, miss: miss, extra: acks.filter(function(a){ return a.slot === s && !crew.some(function(p){ return p.id === a.staff_id; }); }) };
+  }
+  function signAsked(){ return shownDate() >= SIGN_START; }
+  function at(t){ return new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit' }); }
+  function names(list){ return list.map(function(p){ return esc(p.name); }).join(' · '); }
+  function tabBadge(s){ return (signErr || !signAsked() || !crew.length) ? '' : ' <small>' + signState(s).ok.length + '/' + crew.length + ' signed</small>'; }
+  function signLineHtml(){
+    if (!signAsked()) return '';
+    var st = signState(slot), done = !signErr && crew.length && !st.miss.length && !st.again.length, t;
+    if (signErr) t = 'could not be loaded — reopen Service Count';
+    else if (!crew.length) t = 'no chef de partie on the rota this day';
+    else if (done) t = 'all ' + crew.length + ' chefs de partie have checked this count';
+    else t = st.ok.length + ' of ' + crew.length + (st.miss.length ? ' — ' + (past() ? 'did not sign: ' : 'waiting for ') + names(st.miss) : '') + (st.again.length ? ' — changed after signing: ' + names(st.again) : '');
+    return '<button type="button" class="sc-sum sc-sumsign' + (done ? ' sc-done' : '') + '" data-act="gosign"><b>Signed</b><span>' + t + '</span></button>';
+  }
+  function codeHtml(){
+    return '<div class="sc-codebox"><label for="sc-code">Your employee number</label>' +
+      '<input id="sc-code" class="sc-code" type="text" inputmode="numeric" maxlength="12" autocomplete="off" value="' + esc(signCode) + '">' +
+      '<button type="button" class="sc-btn sc-go" data-act="sign"' + (signing ? ' disabled' : '') + '>' + (signing ? 'Signing…' : 'Sign') + '</button>' +
+      '<button type="button" class="sc-btn" data-act="signno">Cancel</button>' +
+      (signMsg ? '<div class="sc-codemsg" role="alert">' + esc(signMsg) + '</div>' : '') + '</div>';
+  }
+  function signPanelHtml(){
+    if (!signAsked()) return '<div class="sc-sec sc-signbox"><div class="sc-sechead"><span>Checked and signed</span></div><div class="sc-signnote">The chefs’ sign-off started on ' + esc(dayLabel(SIGN_START)) + ', so there is none for this day.</div></div>';
+    var can = !past() && hasCount(slot), body;
+    if (signErr) body = '<div class="sc-signnote">The sign-off could not be loaded — reopen Service Count.</div>';
+    else {
+      body = (!past() && !can ? '<div class="sc-signnote">Nothing is counted yet. The chefs can sign once the ' + esc(SLOTS[slot].toLowerCase()) + ' count has numbers.</div>' : '') +
+        (crewFromRota ? '' : '<div class="sc-signnote">There is no rota saved for this day, so every chef de partie is listed.</div>') +
+        crew.map(function(p){
+          var a = ackOf(slot, p.id), ch = a ? changedSince(a) : [], cls = !a ? 'miss' : (ch.length ? 'again' : 'ok');
+          var txt = !a ? (past() ? 'Did not sign' : 'Not signed yet') : 'Signed ' + at(a.signed_at) + (ch.length ? ' — changed since: ' + ch.slice(0, 4).map(esc).join(', ') + (ch.length > 4 ? ' and ' + (ch.length - 4) + ' more' : '') : '');
+          return '<div class="sc-srow sc-s-' + cls + '"><div class="sc-sname">' + esc(p.name) + ' <small>' + esc(p.designation) + '</small></div><div class="sc-sstate">' + txt + '</div>' +
+            (can && cls !== 'ok' && signFor !== p.id ? '<button type="button" class="sc-btn" data-sign="' + p.id + '">' + (a ? 'Sign again' : 'Sign') + '</button>' : '') + '</div>' +
+            (can && signFor === p.id ? codeHtml() : ''); }).join('') +
+        signState(slot).extra.map(function(a){ var ch = changedSince(a);
+          return '<div class="sc-srow sc-s-' + (ch.length ? 'again' : 'ok') + '"><div class="sc-sname">' + esc(a.name) + ' <small>' + esc(a.designation || '') + '</small></div><div class="sc-sstate">Also signed ' + at(a.signed_at) + (ch.length ? ' — changed since: ' + ch.slice(0, 4).map(esc).join(', ') + (ch.length > 4 ? ' and ' + (ch.length - 4) + ' more' : '') : '') + '</div></div>'; }).join('') +
+        (can ? (signFor === 'any' ? codeHtml() : '<div class="sc-signmore"><button type="button" class="sc-btn" data-sign="any">Someone else signs</button></div>') : '');
+    }
+    return '<div class="sc-sec sc-signbox"><div class="sc-sechead"><span>Checked and signed</span><small>' + esc(SLOTS[slot]) + '</small></div>' + body + '</div>';
+  }
+  function drawSign(focus){
+    var b = document.getElementById('sc-sign'), x = signPanelHtml(); if (b && b._x !== x){ b._x = x; b.innerHTML = x; }
+    if (focus){ var i = document.getElementById('sc-code'); if (i){ i.focus(); i.select(); } }
+  }
+  function closeSign(){ signFor = null; signMsg = ''; signCode = ''; }
+  async function sign(){
+    if (signing || !signFor) return;
+    var inp = document.getElementById('sc-code'), code = inp ? inp.value.trim() : '';
+    signCode = code;
+    if (!code){ signMsg = 'Type your employee number first.'; drawSign(true); return; }
+    if (readOnly()){ signMsg = 'DEV site is read-only — nothing is saved here. Tap the DEV badge (bottom-left) to test signing.'; drawSign(true); return; }
+    var s = slot, f = signFor;
+    signing = true; signMsg = ''; drawSign();
+    var why = null;
+    try {
+      // a number typed a moment ago must be inside what is signed: let its save finish first
+      for (var n = 0; n < 40 && (pending || Object.keys(timers).length); n++) await new Promise(function(r){ setTimeout(r, 150); });
+      if (pending || Object.keys(timers).length) why = 'net';
+      else {
+        var r = await sb.rpc('service_count_sign', { p_date: bizDate, p_slot: s, p_code: code, p_staff: f === 'any' ? null : f });
+        if (r.error || !r.data){ console.warn('service_count_sign failed', r.error); why = 'net'; }
+        else if (!r.data.ok) why = r.data.why;
+        else if (typeof kToast === 'function') kToast(r.data.name + ' signed the ' + SLOTS[s].toLowerCase() + ' count.');
+      }
+    } catch (e){ console.warn(e); why = 'net'; }
+    signing = false;
+    if (why){
+      signMsg = { code: 'That employee number is not on the staff list.', other: 'That number belongs to someone else. Use your own name, or “Someone else signs”.', empty: 'Nothing is counted yet, so there is nothing to sign.', day: 'A new day has started. Reopen Service Count and sign again.' }[why] || 'NOT signed — check the connection and try again.';
+      drawSign(true); return;
+    }
+    closeSign(); await refresh(true);
   }
   function secNames(all){
     var out = liveSecs().map(function(x){ return x.name; });
@@ -250,12 +362,15 @@
   function summaryHtml(){
     var d = docs[slot] || {}, out = [], ord = [];
     lines().forEach(function(i){ var c = d[i.id] || {}; if (isZero(c.portions)) out.push(i.name); if (c.order === '1') ord.push(i.name); });
-    // both lines are always there: a line that appeared only once something was 86 pushed the
+    // all lines are always there: a line that appeared only once something was 86 pushed the
     // whole list down under the finger of whoever was still counting (seen while testing)
     return '<div class="sc-sum sc-sum86' + (out.length ? '' : ' sc-quiet') + '"><b>86 — none left</b><span>' + (out.length ? out.map(esc).join(' · ') : 'nothing') + '</span></div>' +
-           '<div class="sc-sum sc-sumord' + (ord.length ? '' : ' sc-quiet') + '"><b>To order</b><span>' + (ord.length ? ord.map(esc).join(' · ') : 'nothing ticked') + '</span></div>';
+           '<div class="sc-sum sc-sumord' + (ord.length ? '' : ' sc-quiet') + '"><b>To order</b><span>' + (ord.length ? ord.map(esc).join(' · ') : 'nothing ticked') + '</span></div>' + signLineHtml();
   }
-  function summary(){ var el = document.getElementById('sc-summary'); if (el) el.innerHTML = summaryHtml(); }
+  function summary(){ var el = document.getElementById('sc-summary'); var x = summaryHtml(); if (el && el._x !== x){ el._x = x; el.innerHTML = x; }   // unchanged = left alone, so a tap on it is never lost
+    // a number typed now can open the sign-off or mark a signature as changed: show it at once
+    Array.prototype.forEach.call(document.querySelectorAll('#count-view .sc-tab'), function(t){ var sm = t.querySelector('small'), b = /<small>(.*)<\/small>/.exec(tabBadge(t.dataset.slot)); if (sm && b && sm.textContent !== b[1]) sm.textContent = b[1]; });
+    if (!signFor) drawSign(); }
 
   function rowHtml(i){
     var c = cell(slot, i.id), m = slot === 'night' ? cell('mid', i.id) : null;
@@ -288,7 +403,7 @@
       (past() ? '<div class="sc-pastnote">Saved count of ' + esc(dayLabel(viewDate, true)) + ' — kept as it was, read only.</div>' : '') +
       '<div class="sc-bar">' +
         '<div class="sc-tabs" role="tablist">' + Object.keys(SLOTS).map(function(k){
-          return '<button type="button" role="tab" aria-selected="' + (k === slot) + '" class="sc-tab' + (k === slot ? ' on' : '') + '" data-slot="' + k + '">' + SLOTS[k] + '</button>'; }).join('') + '</div>' +
+          return '<button type="button" role="tab" aria-selected="' + (k === slot) + '" class="sc-tab' + (k === slot ? ' on' : '') + '" data-slot="' + k + '">' + SLOTS[k] + tabBadge(k) + '</button>'; }).join('') + '</div>' +
         '<div class="sc-acts">' +
         '<button type="button" class="sc-btn" data-act="print">Print</button>' +
         (past() || secFailed ? '' : '<button type="button" class="sc-btn' + (editSecs ? ' on' : '') + '" data-act="secs" aria-expanded="' + editSecs + '">' + (editSecs ? 'Done' : 'Edit sections') + '</button>') + '</div>' +
@@ -301,7 +416,8 @@
           list.map(rowHtml).join('') + (past() ? '' :
           '<div class="sc-addrow"><input class="sc-add" data-sec="' + esc(sec) + '" maxlength="60" placeholder="Add a line to ' + esc(sec) + '…" autocomplete="off">' +
           '<button type="button" class="sc-btn sc-addbtn" data-addsec="' + esc(sec) + '">Add</button></div>') + '</div>';
-      }).join('');
+      }).join('') + '<div id="sc-sign">' + signPanelHtml() + '</div>';
+    document.getElementById('sc-summary')._x = summaryHtml(); document.getElementById('sc-sign')._x = signPanelHtml();
   }
 
   // ── printing: the same sheet as the paper one ──────────────────────────────
@@ -316,12 +432,15 @@
       for (var b = 0; b < (list.length ? 2 : 5); b++) rows += '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>';
       return '<tr class="s"><td colspan="5">' + esc(sec) + '</td></tr>' + rows;
     }).join('');
+    var sg = signState(slot), signed = acks.filter(function(a){ return a.slot === slot; });
+    var signP = (signErr || !signAsked()) ? '' : '<p class="g"><b>Checked and signed:</b> ' + (signed.length ? signed.map(function(a){ return esc(a.name) + ' ' + at(a.signed_at) + (changedSince(a).length ? ' (changed since)' : ''); }).join(' · ') : 'nobody yet') +
+      (sg.miss.length ? '<br><b>Not signed:</b> ' + names(sg.miss) : '') + '</p>';
     var html = '<!doctype html><html><head><meta charset="utf-8"><title>Service count ' + esc(shownDate()) + ' ' + esc(SLOTS[slot]) + '</title><style>' +
       '@page{size:A4;margin:12mm}body{font-family:Arial,Helvetica,sans-serif;color:#000}h1{font-family:Georgia,serif;font-weight:400;letter-spacing:6px;text-align:center;font-size:20pt;margin:0 0 2mm}' +
       'p{text-align:center;margin:0 0 5mm;font-size:10.5pt}table{width:100%;border-collapse:collapse}td,th{border:.6pt solid #000;padding:2.2pt 5pt;font-size:10pt}' +
-      'th{font-size:9pt;text-align:center}th:first-child{border-top:none;border-left:none}td.n{text-align:center;width:17%}tr.s td{font-weight:700;font-size:11.5pt;padding-top:4pt}' +
+      'th{font-size:9pt;text-align:center}th:first-child{border-top:none;border-left:none}td.n{text-align:center;width:17%}p.g{text-align:left;margin:4mm 0 0;font-size:10pt}tr.s td{font-weight:700;font-size:11.5pt;padding-top:4pt}' +
       '</style></head><body><h1>ROBERTO’S</h1><p>' + esc(SLOTS[slot]) + ' count · ' + esc(dateLabel) + '</p>' +
-      '<table><tr><th></th><th>KG</th><th>Portions</th><th>Order</th><th>Don’t order</th></tr>' + body + '</table></body></html>';
+      '<table><tr><th></th><th>KG</th><th>Portions</th><th>Order</th><th>Don’t order</th></tr>' + body + '</table>' + signP + '</body></html>';
     var f = document.getElementById('sc-printframe');
     if (!f){ f = document.createElement('iframe'); f.id = 'sc-printframe'; f.setAttribute('aria-hidden', 'true');
       f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'; document.body.appendChild(f); }
@@ -342,6 +461,7 @@
     h.addEventListener('pointerdown', dragDown);
     h.addEventListener('keydown', function(e){
       var t = e.target; if (e.key !== 'Enter' || !t.classList) return;
+      if (t.classList.contains('sc-code')){ e.preventDefault(); sign(); return; }
       if (t.classList.contains('sc-secadd')){ e.preventDefault(); addSection(t.value); return; }
       if (t.classList.contains('sc-add')){ e.preventDefault(); var v = t.value; t.value = ''; addItem(t.dataset.sec, v); return; }
       if (!t.classList.contains('sc-in')) return;
@@ -351,19 +471,23 @@
     });
     h.addEventListener('change', function(e){
       var t = e.target; if (!t.classList || !t.classList.contains('sc-day')) return;
-      viewDate = t.value || null; askDel = null; refresh(true);
+      viewDate = t.value || null; askDel = null; closeSign(); refresh(true);
     });
     h.addEventListener('focusout', function(){ setTimeout(function(){ if (!typing() && shown() && !pending) { summary(); } }, 60); });
     h.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
-      if (b.dataset.slot){ slot = b.dataset.slot; askDel = null; try { sessionStorage.setItem('sc-slot-' + bizDate, slot); } catch (x){} refresh(true); return; }
+      if (b.dataset.slot){ slot = b.dataset.slot; askDel = null; closeSign(); try { sessionStorage.setItem('sc-slot-' + bizDate, slot); } catch (x){} refresh(true); return; }
       if (b.dataset.act === 'print'){ print(); return; }
       if (b.dataset.act === 'secs'){ editSecs = !editSecs; render(); return; }
       if (b.dataset.act === 'secadd'){ addSection(b.parentNode.querySelector('.sc-secadd').value); return; }
       if (b.dataset.secren){ renameSection(b.dataset.secren); return; }
       if (b.dataset.secdel){ removeSection(b.dataset.secdel); return; }
       if (b.dataset.secback){ putBack(b.dataset.secback); return; }
-      if (b.dataset.act === 'today'){ viewDate = null; askDel = null; refresh(true); return; }
+      if (b.dataset.act === 'today'){ viewDate = null; askDel = null; closeSign(); refresh(true); return; }
+      if (b.dataset.act === 'gosign'){ var sp = document.getElementById('sc-sign'); if (sp) sp.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (b.dataset.act === 'sign'){ sign(); return; }
+      if (b.dataset.act === 'signno'){ closeSign(); drawSign(); return; }
+      if (b.dataset.sign){ signFor = b.dataset.sign; signMsg = ''; signCode = ''; drawSign(true); return; }
       if (past() && (b.dataset.t || b.dataset.addsec || b.dataset.del || b.dataset.delyes)) return;
       if (b.dataset.act === 'fish'){ if (typeof openFishDisplay === 'function') openFishDisplay(); return; }
       if (b.dataset.t){
@@ -385,7 +509,7 @@
   // another tablet's lines arrive here; never while someone is typing or a save is on its way
   async function refresh(force){
     if (!shown()) return;
-    if (!force && (past() || typing() || pending || Object.keys(timers).length || askDel || editSecs)) return;
+    if (!force && (past() || typing() || pending || Object.keys(timers).length || askDel || editSecs || signFor)) return;
     await load(); if (shown() && (force || !typing())) render();
   }
   function stopPoll(){ if (pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
@@ -398,7 +522,7 @@
     var fl = document.getElementById('foot-label'); if (fl) fl.textContent = 'Service Count';
     h.innerHTML = STYLE + '<div class="ops-title">Service Count</div><div class="ops-subtitle">Loading…</div>';
     wire();
-    viewDate = null; editSecs = false;
+    viewDate = null; editSecs = false; closeSign();
     await load();
     var saved = null; try { saved = sessionStorage.getItem('sc-slot-' + bizDate); } catch (x){}
     // the first count is at mid-service; from 6 in the evening (Dubai) it opens on the night count
@@ -434,6 +558,19 @@
     '.sc-fishnote{font-size:12.5px;color:#4a3526;margin:2px 2px 10px}' +
     '.sc-sum86{background:#f6dcd9;border:1px solid #c98c86}.sc-sum86 b{color:#7a1218}' +
     '.sc-sumord{background:#f3ead0;border:1px solid #c9b274}.sc-sumord b{color:#5c4300}' +
+    '.sc-sumsign{width:100%;box-sizing:border-box;text-align:left;cursor:pointer;font-family:var(--font-sans);background:#f3ead0;border:1px solid #c9b274}.sc-sumsign b{color:#5c4300}' +
+    '.sc-sumsign.sc-done{background:#dcebdc;border-color:#7fa98a}.sc-sumsign.sc-done b{color:#174a29}' +
+    '.sc-tab small{display:block;font-size:11.5px;font-weight:600;letter-spacing:.2px}' +
+    '.sc-srow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--sabbia-dark);min-height:44px}' +
+    '.sc-sname{flex:1 1 170px;font-size:16px;font-weight:500;color:#2a1a12}.sc-sname small{font-size:12px;color:#4a3526;margin-left:4px}' +
+    '.sc-sstate{flex:2 1 200px;font-size:14px;font-weight:600;color:#4a3526;overflow-wrap:anywhere}' +
+    '.sc-s-ok .sc-sstate{color:#174a29}.sc-s-ok .sc-sstate::before{content:"\\2713  "}.sc-s-again .sc-sstate{color:#7a1218}' +
+    '.sc-signnote,.sc-signmore{padding:10px 12px;font-size:14px;color:#2a1a12}' +
+    '.sc-codebox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#fff;border-bottom:1px solid var(--sabbia-dark)}' +
+    '.sc-codebox label{font-size:14px;font-weight:600;color:#2a1a12}' +
+    '.sc-code{width:130px;min-height:42px;padding:6px 10px;font-size:17px;font-weight:600;text-align:center;color:#2a1a12;background:#fff;border:1.5px solid #b9a58e;border-radius:7px;font-family:var(--font-sans);-webkit-text-security:disc}' +
+    '.sc-code:focus{outline:none;border-color:var(--vino);box-shadow:0 0 0 2px rgba(65,2,7,.18)}' +
+    '.sc-go{background:var(--vino);color:#fbf3e9}.sc-codemsg{flex-basis:100%;font-size:14px;font-weight:600;color:#7a1218}' +
     '.sc-sum.sc-quiet{background:#f7f1e7;border-color:var(--sabbia-dark)}.sc-sum.sc-quiet b,.sc-sum.sc-quiet span{color:#4a3526}' +
     '.sc-sec{background:#f7f1e7;border:1px solid var(--sabbia-dark);border-radius:10px;margin-bottom:14px;overflow:hidden}' +
     '.sc-sechead{display:flex;justify-content:space-between;align-items:baseline;padding:10px 14px;background:var(--vino);color:#fbf3e9;font-family:var(--font-serif);font-size:18px;letter-spacing:.5px}' +
