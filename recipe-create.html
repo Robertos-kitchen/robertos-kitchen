@@ -1323,6 +1323,9 @@ body.roomstep .linkp .sub{color:var(--vino-light)}
 .smc .sms{flex:1 0 100%;font-size:12.5px;opacity:.75}
 .smc .smx{flex:1 0 100%;font-size:12.5px;color:#8d1f1f}
 .smtot{font-size:15px;padding:0 0 6px}
+.smc.smk{border-top:0;padding-top:0}
+.smk .smn{flex:1 0 100%}
+.smk .smkn{flex:1 0 100%;font-size:12.5px;opacity:.75}
 /* on a line of its own: beside the box it squeezed the box shut the moment it spoke */
 .kidnew .err{flex:1 0 100%}
 .kidnew .err:empty{display:none}
@@ -5724,8 +5727,46 @@ function setPriceBox(m){
    course costs its DEAREST dish, the most one guest's set can cost — the same rule the Business
    lunch request uses (micSetCost, "cost is the dearest set"). The cheapest set is shown beside it
    as a reference only. menus.set_courses is left in the table and no longer read for the cost
-   (on 11 Dec no menu had a course marked sharing, so nothing a chef saved changes). */
+   (on 11 Dec no menu had a course marked sharing, so nothing a chef saved changes).
+   15 Dec 2026, Chef Andrea (Send feedback 4fb9f2f6): "In this set menu trio starter have to be
+   calculate based on adding each price up as are 3 smaller portion of different item. create a
+   command window where i can choose which kind of set menu it is as they can be different.
+   sharing, individual and so on". Mare's Antipasti is a trio: tuna, burrata and bresaola as
+   three small portions on one plate, so every guest has all three and the course is their SUM,
+   not its dearest dish. Each set menu now says what kind it is, on the set menu itself:
+     individual  - each guest chooses one dish in every course: the dearest (the 11 Dec rule,
+                   and what every set menu is until a chef picks otherwise)
+     sharing     - every dish goes to the table: each one is added
+     mixed       - course by course: a course is either "guest chooses one" (dearest) or
+                   "every dish served" (a trio, a sharing course: each one added)
+   Stored in menus.set_courses as {"kind":"mixed","all":["Antipasti"]}; null = individual. The
+   old {"<section>":"share"} shape has no "kind" and reads as individual, exactly as on 11 Dec.
+   A dish is still added at its cost per portion (batchCost), rounded to the fils first. */
 var SETC = { of:null, state:null, err:null, busy:null, saveErr:null };
+var SETKINDS = [
+  { v:'individual', label:'Individual', say:'Each guest chooses one dish in every course. Each course is costed on its dearest dish.' },
+  { v:'sharing',    label:'Sharing',    say:'Every dish goes to the table. Each dish is added, at its cost per portion.' },
+  { v:'mixed',      label:'Course by course', say:'Say for each course: the guest chooses one, or every dish is served (a trio, a sharing course).' }
+];
+function setKindOf(m){
+  var o = m && m.set_courses, k = o && typeof o === 'object' ? o.kind : null;
+  return k === 'sharing' || k === 'mixed' ? k : 'individual';
+}
+function setAllList(m){
+  var o = m && m.set_courses;
+  return o && typeof o === 'object' && Array.isArray(o.all) ? o.all.filter(function(x){ return typeof x === 'string'; }) : [];
+}
+function setCourseAll(m, key){
+  var k = setKindOf(m);
+  return k === 'sharing' || (k === 'mixed' && setAllList(m).indexOf(key) >= 0);
+}
+/* the database may hand jsonb back in its own key order, so two settings are compared
+   by what they mean, never as raw JSON text */
+function setCoursesKey(o){
+  var k = o && typeof o === 'object' && (o.kind === 'sharing' || o.kind === 'mixed') ? o.kind : 'individual';
+  var a = o && typeof o === 'object' && Array.isArray(o.all) ? o.all.slice().sort() : [];
+  return k + '\u0001' + a.join('\u0001');
+}
 function setCostLoad(menuId){
   if (SETC.of === menuId && SETC.state) return;
   SETC.of = menuId; SETC.state = 'loading'; SETC.err = null; SETC.saveErr = null;
@@ -5733,21 +5774,24 @@ function setCostLoad(menuId){
     .catch(function(e){ if (SETC.of === menuId){ SETC.state = 'err'; SETC.err = e.message; render(); } });
 }
 function setCourseCost(m, gs){
-  var out = { courses:[], total:0, low:0, missing:0, open:null };
+  var out = { courses:[], total:0, low:0, missing:0, open:null, anyAll:false, allAll:true };
   gs.forEach(function(g){
-    var costs = [], miss = [];
+    var all = setCourseAll(m, g.key), costs = [], miss = [];
     g.rs.forEach(function(r){
       var c = MAINS[r.id] ? batchCost(r.id) : { problem:'it is not a dish recipe' };
       if (c.problem) miss.push({ name:r.name, why:c.problem });
       else costs.push(Math.round(c.per*100)/100);
     });
-    var v = !costs.length ? null : Math.max.apply(null, costs);
-    out.courses.push({ key:g.key, name:g.name, n:g.rs.length, costs:costs, miss:miss, v:v,
+    var sum = Math.round(costs.reduce(function(a, b){ return a + b; }, 0)*100)/100;
+    var v = !costs.length ? null : all ? sum : Math.max.apply(null, costs);
+    /* a course of one dish is the same either way, so it does not decide the headline */
+    if (g.rs.length > 1){ if (all) out.anyAll = true; else out.allAll = false; }
+    out.courses.push({ key:g.key, name:g.name, all:all, n:g.rs.length, costs:costs, miss:miss, v:v,
                        lo:costs.length ? Math.min.apply(null, costs) : null,
                        hi:costs.length ? Math.max.apply(null, costs) : null });
     out.missing += miss.length;
     if (v == null){ if (!out.open) out.open = g.name; }
-    else { out.total += v; out.low += Math.min.apply(null, costs); }
+    else { out.total += v; out.low += all ? sum : Math.min.apply(null, costs); }
   });
   out.total = Math.round(out.total*100)/100;
   out.low = Math.round(out.low*100)/100;
@@ -5772,29 +5816,64 @@ function setMenuHTML(here, gs){
     return head + '<div class="micset">The dishes could not be costed — ' + esc(menuPlain(SETC.err || '')) +
       '. Nothing is shown rather than a wrong figure.</div>';
   var sc = setCourseCost(here, gs), net = sp != null ? micNet(sp) : null;
+  var kind = setKindOf(here), exact = !sc.open && sc.low === sc.total;
+  var allNames = sc.courses.filter(function(c){ return c.all && c.n > 1; }).map(function(c){ return c.name; });
   var top;
   if (sc.open)
     top = 'The set cannot be costed yet: nothing in <b>' + esc(sc.open) + '</b> has a cost.';
+  else if (exact)
+    /* nothing left for a guest to choose: the set has ONE cost, not a "most" */
+    top = 'One guest\'s set costs <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
+      (net != null ? ' · food cost <b>' + fmt(sc.total/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
+                   : ' · type the set price above and the food cost % shows here') + '.' +
+      (sc.missing ? ' ' + sc.missing + ' dish' + (sc.missing === 1 ? ' has' : 'es have') +
+                    ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '') +
+      '<br><small>' + (sc.anyAll ? 'Every dish is served, so each one is added at its cost per portion.'
+                                 : 'One dish in every course, so there is nothing for a guest to choose.') + '</small>';
   else
     top = 'One guest\'s set costs at most <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
       (net != null ? ' · food cost <b>' + fmt(sc.total/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
                    : ' · type the set price above and the food cost % shows here') + '.' +
       (sc.missing ? ' ' + sc.missing + ' dish' + (sc.missing === 1 ? ' has' : 'es have') +
                     ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '') +
-      '<br><small>Costed on the dearest dish of every course. The cheapest set a guest can pick costs ' +
+      '<br><small>' + (allNames.length ? esc(allNames.join(', ')) + (allNames.length === 1 ? ' is' : ' are') +
+        ' served whole — every dish added. The other courses are costed on their dearest dish. '
+        : 'Costed on the dearest dish of every course. ') + 'The cheapest set a guest can pick costs ' +
       fmt(sc.low) + '; the exact cost comes once the guest has chosen.</small>';
+  /* the kind of set menu: one tap, saved on the set menu, the cost redone at once */
+  var kinfo = SETKINDS.filter(function(k){ return k.v === kind; })[0];
+  var kbusy = SETC.busy === '__kind';
+  var kindRow = '<div class="smc smk"><span class="smn">What kind of set menu is ' + esc(here.name) + '?</span>' +
+    '<span class="smp" role="group" aria-label="Kind of set menu">' +
+    SETKINDS.map(function(k){
+      return '<button data-setkind="' + esc(here.id) + '" data-setkv="' + k.v + '"' +
+        (k.v === kind ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + (SETC.busy ? ' disabled' : '') + '>' +
+        esc(k.label) + '</button>';
+    }).join('') + '</span>' +
+    '<span class="smkn">' + (kbusy ? 'Saving…' : esc(kinfo.say)) + '</span></div>';
   var rows = sc.courses.map(function(c){
-    var say = c.v == null ? 'no dish in it has a cost yet'
+    var busy = SETC.busy === c.key;
+    var pills = kind === 'mixed' && c.n > 1
+      ? '<span class="smp" role="group" aria-label="How ' + esc(c.name) + ' is served">' +
+          '<button data-setca="' + esc(here.id) + '" data-setck="' + esc(c.key) + '" data-setcv="one"' +
+            (c.all ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"') + (SETC.busy ? ' disabled' : '') + '>Guest chooses one</button>' +
+          '<button data-setca="' + esc(here.id) + '" data-setck="' + esc(c.key) + '" data-setcv="all"' +
+            (c.all ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + (SETC.busy ? ' disabled' : '') + '>Every dish served</button></span>'
+      : '';
+    var say = busy ? 'saving…'
+      : c.v == null ? 'no dish in it has a cost yet'
       : c.n === 1 ? 'one dish'
+      : c.all ? (c.costs.length < c.n ? c.costs.length + ' of ' + c.n + ' dishes costed, ' : c.n + ' dishes, ') +
+                'each one added: ' + c.costs.map(function(x){ return fmt(x); }).join(' + ') + ' = ' + fmt(c.v)
       : c.costs.length === 1 ? 'only 1 of ' + c.n + ' dishes has a cost'
       : 'dearest of ' + c.costs.length + (c.costs.length < c.n ? ' costed' : '') + ' — cheapest ' + fmt(c.lo);
-    return '<div class="smc"><span class="smn">' + esc(c.name) + '</span>' +
+    return '<div class="smc"><span class="smn">' + esc(c.name) + '</span>' + pills +
       '<span class="smv">' + (c.v == null ? '—' : fmt(c.v)) + '</span>' +
       '<span class="sms">' + say + '</span>' +
       c.miss.map(function(x){ return '<span class="smx">' + esc(x.name) + ' — no cost: ' + esc(x.why) + '</span>'; }).join('') +
       '</div>';
   }).join('');
-  return head + '<div class="micset"><div class="smtot">' + top + '</div>' + rows +
+  return head + '<div class="micset">' + kindRow + '<div class="smtot" style="padding-top:9px">' + top + '</div>' + rows +
     (SETC.saveErr ? '<div class="smc"><span class="smx">' + esc(SETC.saveErr) + '</span></div>' : '') + '</div>';
 }
 
@@ -14542,6 +14621,43 @@ document.addEventListener('click', function(e){
   if (e.target.closest('[data-kidactcx]')){ S.kidAct = null; render(); return; }
   var sop = e.target.closest('[data-setopen]');
   if (sop){ SETC.open = sop.getAttribute('data-setopen'); render(); return; }
+  var skd = e.target.closest('[data-setkind]') || e.target.closest('[data-setca]');
+  if (skd){
+    if (SETC.busy || skd.disabled) return;
+    var kmid = skd.getAttribute('data-setkind') || skd.getAttribute('data-setca');
+    var krow = SAVEDMENUS.filter(function(m){ return m.id === kmid; })[0];
+    if (!krow) return;
+    var khad = krow.set_courses, kall = setAllList(krow).slice(), kkind = setKindOf(krow), kbusyKey, ksay;
+    if (skd.hasAttribute('data-setkind')){
+      kkind = skd.getAttribute('data-setkv'); kbusyKey = '__kind';
+      ksay = krow.name + ' is ' + (SETKINDS.filter(function(k){ return k.v === kkind; })[0] || {}).label + '.';
+    } else {
+      var kck = skd.getAttribute('data-setck'), kcv = skd.getAttribute('data-setcv');
+      kall = kall.filter(function(x){ return x !== kck; });
+      if (kcv === 'all') kall.push(kck);
+      kbusyKey = kck;
+      ksay = (kck === '__nosec' ? 'That course' : kck) + (kcv === 'all' ? ': every dish served — each one added.'
+                                                                    : ': the guest chooses one — the dearest is used.');
+    }
+    /* individual with nothing marked is how every set menu started: store it as null */
+    var knext = kkind === 'individual' && !kall.length ? null : { kind:kkind, all:kall };
+    /* a tap that changes nothing writes nothing */
+    if (setCoursesKey(knext) === setCoursesKey(khad)) return;
+    SETC.busy = kbusyKey; SETC.saveErr = null; render();
+    sb('menus?id=eq.' + kmid + '&select=id,set_courses', { method:'PATCH', prefer:'return=representation',
+         body:{ set_courses:knext, updated_at:new Date().toISOString() } })
+      .then(function(rows){
+        if (!rows || !rows[0]) throw new Error('nothing came back');
+        if (setCoursesKey(rows[0].set_courses) !== setCoursesKey(knext)) throw new Error('the change did not save');
+        krow.set_courses = rows[0].set_courses;
+        SETC.busy = null; render(); flash(ksay);
+      })
+      .catch(function(ex){
+        /* the screen keeps what the server has, not what only this browser thinks */
+        SETC.busy = null; SETC.saveErr = 'Not saved — ' + menuPlain(ex.message); render();
+      });
+    return;
+  }
   var sps = e.target.closest('[data-setprsave]');
   if (sps && !(S.setPr && S.setPr.busy)){
     var sid = sps.getAttribute('data-setprsave');
