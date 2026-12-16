@@ -5701,15 +5701,18 @@ function micSetHTML(menu){
 /* the box on the month, in the recipe book */
 function setPriceBox(m){
   var a = S.setPr && S.setPr.id === m.id ? S.setPr : null;
-  var v = a && a.v != null ? a.v : (m.set_price != null ? Number(m.set_price).toFixed(2) : '');
+  var can = isCanapeMenu(m), fromName = m.set_price == null && !a && can ? priceInName(m) : null;
+  var v = a && a.v != null ? a.v : (m.set_price != null ? Number(m.set_price).toFixed(2) : (fromName || ''));
   var sp = m.set_price != null ? Number(m.set_price) : null;
-  return '<div class="setpr"><label for="setpr">Set price</label>' +
+  return '<div class="setpr"><label for="setpr">' + (can ? 'Price per guest' : 'Set price') + '</label>' +
     '<input id="setpr" inputmode="decimal" autocomplete="off" placeholder="—" value="' + esc(v) + '">' +
-    '<span class="setu">AED for the set</span>' +
+    '<span class="setu">' + (can ? 'AED per guest' : 'AED for the set') + '</span>' +
     '<button class="okb" data-setprsave="' + esc(m.id) + '"' + (a && a.busy ? ' disabled' : '') + '>' +
       (a && a.busy ? 'Saving…' : 'Save') + '</button>' +
     '<span class="setn">' + (sp != null ? 'net ' + fmt(micNet(sp)) + (isMonthKid(m) ? ' · goes on the Micros request' : '')
-                                       : 'one price for the set, whatever the guest picks') + '</span>' +
+                          : fromName ? 'taken from the name — press Save to keep it'
+                          : can ? 'one price per guest for these canapés'
+                          : 'one price for the set, whatever the guest picks') + '</span>' +
     '<span class="err">' + esc(a && a.err || '') + '</span></div>';
 }
 
@@ -5753,9 +5756,43 @@ var SETKINDS = [
   { v:'sharing',    label:'Sharing',    say:'Every dish goes to the table. Each dish is added, at its cost per portion.' },
   { v:'mixed',      label:'Course by course', say:'Say for each course: the guest chooses one, or every dish is served (a trio, a sharing course).' }
 ];
+/* ── canapés, priced and costed the same way ──
+   16 Dec 2026, Chef Andrea (Send feedback a72255ec): "Need to have the same system we implement
+   for the set menu on the canapes section with price". The canapé proposals are sections of the
+   "canape" menu (Portici, Cortile, Salotto) with the price in the name ("Canapes Portici 170 aed").
+   A canapé section now opens the same box a set menu does, without asking: a price per guest and
+   what one guest's canapés cost. Every guest has every canapé, so a canapé section counts as
+   SHARING until a chef picks another kind (each canapé added at its cost per portion), and the
+   price box starts on the figure in the section's own name. That figure is only typed into the
+   box for him: nothing is saved until he presses Save, and the food cost % waits for that. */
+function isCanapeMenu(m){
+  if (!m) return false;
+  var p = m.parent_id && SAVEDMENUS.filter(function(x){ return x.id === m.parent_id; })[0];
+  return /^canap/i.test(String(m.name)) || !!(p && /^canap/i.test(String(p.name)));
+}
+function setDefaultKind(m){ return isCanapeMenu(m) ? 'sharing' : 'individual'; }
+/* how many pieces of each canapé one guest has. A canapé recipe is costed per piece (its portion),
+   and nothing else in the book says how many a guest eats, so the cost per guest and the food
+   cost % wait for this number rather than assume one piece and show a food cost far too low.
+   Kept in menus.set_courses.pcs beside the kind, so no new column. */
+function setPcsOf(m){
+  var o = m && m.set_courses, n = o && typeof o === 'object' ? Number(o.pcs) : NaN;
+  return n > 0 && n <= 50 && Math.round(n) === n ? n : null;
+}
+function readPcs(text){
+  var t = String(text == null ? '' : text).trim();
+  if (!t) return { v:null };
+  if (!/^\d{1,2}$/.test(t) || +t < 1 || +t > 50) return { err:'Type a whole number of pieces, 1 to 50.' };
+  return { v:+t };
+}
+/* the price in a canapé section's name, "Canapes Portici 170 aed" -> "170"; strict, as readSetPrice */
+function priceInName(m){
+  var x = /(?:^|\s)(\d{1,5}(?:\.\d{1,2})?)\s*aed\b/i.exec(String(m && m.name || ''));
+  return x && readSetPrice(x[1]).v != null ? x[1] : null;
+}
 function setKindOf(m){
   var o = m && m.set_courses, k = o && typeof o === 'object' ? o.kind : null;
-  return k === 'sharing' || k === 'mixed' ? k : 'individual';
+  return k === 'sharing' || k === 'mixed' || k === 'individual' ? k : setDefaultKind(m);
 }
 function setAllList(m){
   var o = m && m.set_courses;
@@ -5767,8 +5804,9 @@ function setCourseAll(m, key){
 }
 /* the database may hand jsonb back in its own key order, so two settings are compared
    by what they mean, never as raw JSON text */
-function setCoursesKey(o){
-  var k = o && typeof o === 'object' && (o.kind === 'sharing' || o.kind === 'mixed') ? o.kind : 'individual';
+function setCoursesKey(o, def){
+  var k = o && typeof o === 'object' && (o.kind === 'sharing' || o.kind === 'mixed' || o.kind === 'individual')
+    ? o.kind : (def || 'individual');
   var a = o && typeof o === 'object' && Array.isArray(o.all) ? o.all.slice().sort() : [];
   return k + '\u0001' + a.join('\u0001');
 }
@@ -5805,7 +5843,7 @@ function setCourseCost(m, gs){
 /* is this section sold as a set? it says so itself (a set price, a course already marked),
    or its name or its menu's name says "set menu" — or he has just asked for the box */
 function setMenuWanted(here, up){
-  return here.set_price != null || !!here.set_courses || SETC.open === here.id ||
+  return here.set_price != null || !!here.set_courses || SETC.open === here.id || isCanapeMenu(here) ||
          /set\s*menu/i.test(String(here.name) + ' ' + String(up ? up.name : ''));
 }
 function setMenuHTML(here, gs){
@@ -5821,34 +5859,56 @@ function setMenuHTML(here, gs){
     return head + '<div class="micset">The dishes could not be costed — ' + esc(menuPlain(SETC.err || '')) +
       '. Nothing is shown rather than a wrong figure.</div>';
   var sc = setCourseCost(here, gs), net = sp != null ? micNet(sp) : null;
-  var kind = setKindOf(here), exact = !sc.open && sc.low === sc.total;
+  var kind = setKindOf(here), exact = !sc.open && sc.low === sc.total, can = isCanapeMenu(here);
+  var costsW = can ? 'One guest\'s canapés cost' : 'One guest\'s set costs';
+  var pcs = can ? setPcsOf(here) : null, pa = S.setPcs && S.setPcs.id === here.id ? S.setPcs : null;
+  var pcsRow = can
+    ? '<div class="smc smk"><span class="smn">Pieces of each canapé per guest</span>' +
+        '<span class="smp"><input id="setpcs" inputmode="numeric" autocomplete="off" placeholder="—" style="width:64px" ' +
+          'value="' + esc(pa && pa.v != null ? pa.v : (pcs != null ? String(pcs) : '')) + '" aria-label="Pieces of each canapé per guest">' +
+        '<button class="okb" data-setpcs="' + esc(here.id) + '"' + (pa && pa.busy ? ' disabled' : '') + '>' +
+          (pa && pa.busy ? 'Saving…' : 'Save') + '</button></span>' +
+        '<span class="smkn">' + (pa && pa.err ? '<span class="smx">' + esc(pa.err) + '</span>'
+          : pcs != null ? 'Each canapé is costed ' + pcs + ' time' + (pcs === 1 ? '' : 's') + ' for every guest.'
+          : 'How many of each one guest has. Until it is saved, the figures below are for ONE piece of each, and no food cost % is shown.') +
+        '</span></div>'
+    : '';
+  /* one piece of each, until he says how many: then the per-guest cost is that times the pieces */
+  if (can && pcs == null) net = null;
+  var mult = can && pcs != null ? pcs : 1;
+  if (can && pcs == null) costsW = 'One piece of each canapé costs';
   var allNames = sc.courses.filter(function(c){ return c.all && c.n > 1; }).map(function(c){ return c.name; });
   var top;
   if (sc.open)
-    top = 'The set cannot be costed yet: nothing in <b>' + esc(sc.open) + '</b> has a cost.';
+    top = (can ? 'The canapés cannot be costed yet' : 'The set cannot be costed yet') +
+      ': nothing in <b>' + esc(sc.open) + '</b> has a cost.';
   else if (exact)
     /* nothing left for a guest to choose: the set has ONE cost, not a "most" */
-    top = 'One guest\'s set costs <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
-      (net != null ? ' · food cost <b>' + fmt(sc.total/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
-                   : ' · type the set price above and the food cost % shows here') + '.' +
+    top = costsW + ' <b>' + fmt(sc.total*mult) + ' AED</b>' + (sc.missing ? ' so far' : '') +
+      (net != null ? ' · food cost <b>' + fmt(sc.total*mult/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
+                   : can && pcs == null ? ' · save the pieces per guest above and the cost per guest and food cost % show here'
+                   : ' · save the ' + (can ? 'price per guest' : 'set price') + ' above and the food cost % shows here') + '.' +
       (sc.missing ? ' ' + sc.missing + ' dish' + (sc.missing === 1 ? ' has' : 'es have') +
                     ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '') +
-      '<br><small>' + (sc.anyAll ? 'Every dish is served, so each one is added at its cost per portion.'
+      '<br><small>' + (sc.anyAll ? (can ? 'Every guest has every canapé, so each one is added at its cost per portion.'
+                                        : 'Every dish is served, so each one is added at its cost per portion.')
                                  : 'One dish in every course, so there is nothing for a guest to choose.') + '</small>';
   else
-    top = 'One guest\'s set costs at most <b>' + fmt(sc.total) + ' AED</b>' + (sc.missing ? ' so far' : '') +
-      (net != null ? ' · food cost <b>' + fmt(sc.total/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
-                   : ' · type the set price above and the food cost % shows here') + '.' +
+    top = costsW + ' at most <b>' + fmt(sc.total*mult) + ' AED</b>' + (sc.missing ? ' so far' : '') +
+      (net != null ? ' · food cost <b>' + fmt(sc.total*mult/net*100, 1) + '%</b> of ' + fmt(net) + ' net'
+                   : can && pcs == null ? ' · save the pieces per guest above and the cost per guest and food cost % show here'
+                   : ' · save the ' + (can ? 'price per guest' : 'set price') + ' above and the food cost % shows here') + '.' +
       (sc.missing ? ' ' + sc.missing + ' dish' + (sc.missing === 1 ? ' has' : 'es have') +
                     ' no cost yet and ' + (sc.missing === 1 ? 'is' : 'are') + ' left out — named below.' : '') +
       '<br><small>' + (allNames.length ? esc(allNames.join(', ')) + (allNames.length === 1 ? ' is' : ' are') +
         ' served whole — every dish added. The other courses are costed on their dearest dish. '
         : 'Costed on the dearest dish of every course. ') + 'The cheapest set a guest can pick costs ' +
-      fmt(sc.low) + '; the exact cost comes once the guest has chosen.</small>';
+      fmt(sc.low*mult) + '; the exact cost comes once the guest has chosen.</small>';
   /* the kind of set menu: one tap, saved on the set menu, the cost redone at once */
   var kinfo = SETKINDS.filter(function(k){ return k.v === kind; })[0];
   var kbusy = SETC.busy === '__kind';
-  var kindRow = '<div class="smc smk"><span class="smn">What kind of set menu is ' + esc(here.name) + '?</span>' +
+  var kindRow = '<div class="smc smk"><span class="smn">' + (can ? 'How are the canapés in ' + esc(here.name) + ' served?'
+                                                             : 'What kind of set menu is ' + esc(here.name) + '?') + '</span>' +
     '<span class="smp" role="group" aria-label="Kind of set menu">' +
     SETKINDS.map(function(k){
       return '<button data-setkind="' + esc(here.id) + '" data-setkv="' + k.v + '"' +
@@ -5878,7 +5938,9 @@ function setMenuHTML(here, gs){
       c.miss.map(function(x){ return '<span class="smx">' + esc(x.name) + ' — no cost: ' + esc(x.why) + '</span>'; }).join('') +
       '</div>';
   }).join('');
-  return head + '<div class="micset">' + kindRow + '<div class="smtot" style="padding-top:9px">' + top + '</div>' + rows +
+  if (can && pcs != null) top += '<br><small>The course lines below are for one piece of each; the total above is ' +
+    pcs + ' piece' + (pcs === 1 ? '' : 's') + ' of each.</small>';
+  return head + '<div class="micset">' + kindRow + pcsRow + '<div class="smtot" style="padding-top:9px">' + top + '</div>' + rows +
     (SETC.saveErr ? '<div class="smc"><span class="smx">' + esc(SETC.saveErr) + '</span></div>' : '') + '</div>';
 }
 
@@ -9271,6 +9333,15 @@ function render(){
       kr.addEventListener('input', function(){ if (S.kidAct) S.kidAct.v = kr.value; });
       kr.addEventListener('keydown', function(ev){ if (ev.key === 'Enter'){ ev.preventDefault();
         var ks = w.querySelector('[data-kidrensave]'); if (ks) ks.click(); } });
+    }
+    var spq = $('setpcs');
+    if (spq){
+      spq.addEventListener('input', function(){
+        var b = w.querySelector('[data-setpcs]'), id = b && b.getAttribute('data-setpcs');
+        S.setPcs = { id:id, v:spq.value, err:null };
+      });
+      spq.addEventListener('keydown', function(ev){ if (ev.key === 'Enter'){ ev.preventDefault();
+        var b = w.querySelector('[data-setpcs]'); if (b) b.click(); } });
     }
     var spi = $('setpr');
     if (spi){
@@ -14644,22 +14715,58 @@ document.addEventListener('click', function(e){
       ksay = (kck === '__nosec' ? 'That course' : kck) + (kcv === 'all' ? ': every dish served — each one added.'
                                                                     : ': the guest chooses one — the dearest is used.');
     }
-    /* individual with nothing marked is how every set menu started: store it as null */
-    var knext = kkind === 'individual' && !kall.length ? null : { kind:kkind, all:kall };
+    /* the row's own default with nothing marked is how every set menu started: store it as null
+       (individual on a set menu, sharing on a canapé section — see isCanapeMenu) */
+    var kdef = setDefaultKind(krow);
+    var kpcs = setPcsOf(krow);
+    var knext = kkind === kdef && kkind !== 'mixed' && !kall.length && kpcs == null ? null : { kind:kkind, all:kall };
+    if (knext && kpcs != null) knext.pcs = kpcs;
     /* a tap that changes nothing writes nothing */
-    if (setCoursesKey(knext) === setCoursesKey(khad)) return;
+    if (setCoursesKey(knext, kdef) === setCoursesKey(khad, kdef)) return;
     SETC.busy = kbusyKey; SETC.saveErr = null; render();
     sb('menus?id=eq.' + kmid + '&select=id,set_courses', { method:'PATCH', prefer:'return=representation',
          body:{ set_courses:knext, updated_at:new Date().toISOString() } })
       .then(function(rows){
         if (!rows || !rows[0]) throw new Error('nothing came back');
-        if (setCoursesKey(rows[0].set_courses) !== setCoursesKey(knext)) throw new Error('the change did not save');
+        if (setCoursesKey(rows[0].set_courses, kdef) !== setCoursesKey(knext, kdef)) throw new Error('the change did not save');
         krow.set_courses = rows[0].set_courses;
         SETC.busy = null; render(); flash(ksay);
       })
       .catch(function(ex){
         /* the screen keeps what the server has, not what only this browser thinks */
         SETC.busy = null; SETC.saveErr = 'Not saved — ' + menuPlain(ex.message); render();
+      });
+    return;
+  }
+  var spc = e.target.closest('[data-setpcs]');
+  if (spc && !(S.setPcs && S.setPcs.busy) && !SETC.busy){
+    var pid = spc.getAttribute('data-setpcs');
+    var prow = SAVEDMENUS.filter(function(m){ return m.id === pid; })[0];
+    var pin = $('setpcs'), praw = pin ? pin.value : '';
+    if (!prow) return;
+    var pgot = readPcs(praw);
+    if (pgot.err){ S.setPcs = { id:pid, v:praw, err:pgot.err }; render(); return; }
+    if (pgot.v === setPcsOf(prow)){ S.setPcs = null; render(); return; }
+    /* the kind and the marked courses stay exactly as they are; only the pieces change */
+    var pdef = setDefaultKind(prow), pkind = setKindOf(prow), pall = setAllList(prow).slice();
+    var pnext = pgot.v == null && pkind === pdef && pkind !== 'mixed' && !pall.length ? null : { kind:pkind, all:pall };
+    if (pnext && pgot.v != null) pnext.pcs = pgot.v;
+    S.setPcs = { id:pid, v:praw, busy:true }; render();
+    sb('menus?id=eq.' + pid + '&select=id,set_courses', { method:'PATCH', prefer:'return=representation',
+         body:{ set_courses:pnext, updated_at:new Date().toISOString() } })
+      .then(function(rows){
+        if (!rows || !rows[0]) throw new Error('nothing came back');
+        var back = { set_courses:rows[0].set_courses, name:prow.name, parent_id:prow.parent_id };
+        if (setPcsOf(back) !== pgot.v || setCoursesKey(rows[0].set_courses, pdef) !== setCoursesKey(pnext, pdef))
+          throw new Error('the change did not save');
+        prow.set_courses = rows[0].set_courses;
+        S.setPcs = null; render();
+        flash(pgot.v == null ? 'Pieces per guest taken off ' + prow.name + '.'
+                             : prow.name + ': ' + pgot.v + ' piece' + (pgot.v === 1 ? '' : 's') + ' of each canapé per guest.');
+      })
+      .catch(function(ex){
+        S.setPcs = { id:pid, v:praw, err:'Not saved — ' + menuPlain(ex.message) };
+        render();
       });
     return;
   }
@@ -14681,8 +14788,9 @@ document.addEventListener('click', function(e){
         var now = back && back.set_price != null ? Number(back.set_price) : null;
         if (now !== got.v) throw new Error('the price did not change');
         S.setPr = null; render();
-        flash(got.v == null ? 'Set price taken off ' + srow.name + '.'
-                            : 'Set price for ' + srow.name + ' is ' + fmt(got.v) + ' AED' +
+        var sword = isCanapeMenu(srow) ? 'Price per guest' : 'Set price';
+        flash(got.v == null ? sword + ' taken off ' + srow.name + '.'
+                            : sword + ' for ' + srow.name + ' is ' + fmt(got.v) + ' AED' +
                               (isMonthKid(srow) ? ' — it goes on the Micros request.' : '.'));
       })
       .catch(function(ex){
