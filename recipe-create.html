@@ -2218,7 +2218,12 @@ var S = { step:'sheet', kind:'main', name:'', text:'', rows:blankRows(6), price:
    Micros form — so it is offered on a batch and nowhere else. */
 var SECTIONS = ['Crudo','Insalate','Antipasti','Pizza','Pasta','Secondi','Pesce','Carne',
                 'Grill','Side Dish','Caviar','Bar Snacks','Dessert','Ice Cream & Sorbet',
-                'Condiment'];
+                'Condiment','Bakery'];
+/* 'Bakery' asked for by Chef Andrea, 15 Dec 2026 (Send feedback 38bc3b27). MICFAM (read off
+   Aung's 18.12.2025 sheet) has no Bakery family, so it is kept off MICFAM and
+   MICFAM_NOCODE on purpose: a Bakery dish on a Micros request is flagged as
+   a section Micros has never heard of, and Aung places it. Last in the list so his
+   order above is untouched. Keep FB_SECTIONS in food-bible.html the same. */
 var BATCH_ONLY = ['Prep'];
 /* His families that carry no code on the 18.12.2025 sheet — the family line is there
    but column B is empty, so there is nothing to write and nothing wrong. Kept apart
