@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Till links — Roberto's Kitchen</title>
+<!-- Before any code below can call fetch(): on the DEV host this blocks every write. -->
+<script src="dev-guard.js?v=1792043145"></script>
+<script src="recipe-lock.js?v=1791884338"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=DM+Sans:wght@400;500;700&display=swap');
+/* The Kitchen app's own tokens (index.html :root) and the Recipes paper, as tasting.html. */
+:root{
+  --sabbia:#e1d3c2;--sabbia-light:#ede5d8;--sabbia-dark:#cfc0ad;
+  --vino:#410207;--vino-mid:#5e0a10;--terra:#c0481f;--oliva:#4b5128;
+  --ink:#2a1a10;--cream:#f5ede0;--paper:#fbf7f1;--door:#f4ede2;--muted:#6b5b50;
+  --ok:#2f5d1e;--ok-bg:#e4ecd9;--below:#7a4200;--below-bg:#f6e6cc;--err:#8f1d12;
+  --display:'Bodoni Moda',Didot,'Times New Roman',serif;
+  --sans:'DM Sans',-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px}
+body{background:linear-gradient(90deg,rgba(196,168,133,.28) 1px,transparent 1px) 0 0/80px 100%,
+  radial-gradient(circle at 86% 0,rgba(217,118,63,.12),transparent 520px),var(--paper);min-height:100vh}
+button,select{font-family:inherit;color:inherit}
+button:focus-visible,select:focus-visible{outline:3px solid var(--terra);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding:16px 16px 40px;display:grid;gap:18px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top h2{font-family:var(--display);font-weight:400;color:var(--vino);font-size:28px;margin:0;line-height:1.1}
+.top .k{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--terra);font-weight:700;margin-bottom:4px}
+.step{display:flex;align-items:center;gap:6px}
+.btn{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--vino);background:var(--sabbia-light);
+  border:1px solid var(--sabbia-dark);border-radius:3px;padding:8px 12px;cursor:pointer;min-height:36px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.go{background:var(--vino);color:var(--cream);border-color:var(--vino)}
+.wk{font-size:13px;color:var(--muted);min-width:118px;text-align:center;font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--door);border:1px solid rgba(66,1,7,.13);border-radius:8px;padding:12px 14px}
+.tile .l{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.tile .v{font-family:var(--display);font-size:30px;color:var(--vino);line-height:1.15;margin-top:4px}
+.tile .s{font-size:12px;color:var(--muted);margin-top:2px}
+.card{background:#fff;border:1px solid rgba(66,1,7,.13);border-radius:8px;overflow:hidden}
+.card h3{font-family:var(--display);font-weight:400;color:var(--vino);font-size:20px;margin:0;padding:14px 16px 10px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:left;padding:9px 12px;border-top:1px solid var(--sabbia-light);border-bottom:1px solid var(--sabbia-light)}
+td{padding:10px 12px;border-bottom:1px solid var(--sabbia-light);font-variant-numeric:tabular-nums;vertical-align:top}
+.r{text-align:right}
+tr.tot td{background:var(--door);font-weight:700;color:var(--vino)}
+.miss{color:var(--err);font-weight:700}
+tr.missrow td{background:#fbf1ee}
+.why{font-size:11.5px;color:var(--err);margin-top:3px}
+.sofar{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--terra);font-weight:700;margin-left:4px}
+.link{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.link select{font-size:13px;padding:6px 8px;border:1px solid var(--sabbia-dark);border-radius:6px;background:#fff;max-width:280px}
+.dish{display:grid;grid-template-columns:minmax(0,11em) 1fr 2.6em;gap:10px;align-items:center;padding:6px 16px}
+.dish .b{height:8px;background:var(--sabbia-light)}
+.dish .b i{display:block;height:100%;background:var(--terra)}
+.dish .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dish .c{text-align:right;font-weight:700;color:var(--vino)}
+.note{font-size:12.5px;color:var(--muted);padding:10px 16px}
+.bad{background:#fbe9e5;color:var(--err);border-radius:8px;padding:11px 13px;font-size:13px}
+.how summary{cursor:pointer;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--terra);font-weight:700;padding:6px 0}
+.how p{font-size:13px;color:var(--muted);line-height:1.55;margin:6px 0;max-width:760px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:760px){.cols{grid-template-columns:1fr}.hide-s{display:none}th,td{padding:9px 8px}.top h2{font-size:24px}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{font-size:12.5px;padding:7px 12px;border-radius:16px;border:1px solid var(--sabbia-dark);background:var(--sabbia-light);color:var(--vino);cursor:pointer;min-height:34px;font-family:inherit}
+.chip.on{background:var(--vino);color:var(--cream);border-color:var(--vino)}
+.search{font-size:14px;padding:7px 10px;border:1px solid var(--sabbia-dark);border-radius:16px;background:#fff;min-height:34px;min-width:180px;flex:1 1 180px;max-width:280px;font-family:inherit;color:var(--ink)}
+.rows{background:#fff;border:1px solid rgba(66,1,7,.13);border-radius:8px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.7fr);gap:12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--sabbia-light)}
+.row:last-child{border-bottom:0}
+.row .t{font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.row .s{font-size:12px;color:var(--muted);margin-top:2px}
+.row .q{font-size:12px;color:var(--below);margin-top:3px}
+.act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.act select{font-size:13.5px;padding:7px 8px;border:1px solid var(--sabbia-dark);border-radius:6px;background:#fff;flex:1 1 200px;min-width:0;max-width:100%;min-height:36px}
+.lnk{background:none;border:0;padding:4px 2px;font-size:12px;color:var(--muted);text-decoration:underline;cursor:pointer;font-family:inherit;min-height:28px}
+.done{color:var(--ok);font-weight:700}
+.skipd{color:var(--muted)}
+.newd{color:var(--err);font-weight:700}
+.by{font-size:11.5px;color:var(--muted)}
+.more{display:block;width:100%;border:0;border-top:1px solid var(--sabbia-light);background:var(--door);padding:12px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--vino);cursor:pointer;font-family:inherit}
+.bulk{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--ok-bg);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--ok)}
+@media (max-width:760px){.row{grid-template-columns:1fr}.top h2{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="note">Loading&hellip;</div></div>
+<script>
+/* ── TILL LINKS · à la carte (17 Dec 2026) ────────────────────────────────────────
+   Francesco, 17 Dec 2026: Chef Andrea Falcone links every Micros food till name to its
+   recipe here, so the daily food cost can be worked out from the recipe book.
+
+   TILL NAMES: FOH's own Simphony item sales (inc_sim_items), read live through the
+   read-only function kitchen_food_till_items on the FOH project: food lines only,
+   totals per till name, last 45 days. Never a waiter, never a check. GET, not POST, so
+   the DEV site's write guard lets the read through.
+   LINKS: kitchen_event_overrides, one row per till name:
+     '__till_link__'    a chef's answer — label = recipe id, '__new__' (needs a new
+                        recipe) or '__skip__' (not food cost: a package price line, a
+                        course number). set_by = the name the chef code remembered.
+     '__till_suggest__' Claude's suggestion, 17 Dec 2026 (same values). Never counts as
+                        linked: a suggestion only pre-fills the choice.
+     '__till_note__'    a short question or reason shown under the name.
+   A till name with no suggestion row (a dish added since) is matched by spelling.
+   BUSINESS LUNCH "BL …" lines are linked by month on business-lunch.html, so they are
+   left out here.
+   COST: recipe-create.html?costbridge=1 — the recipe book's own costing, as on the
+   Business lunch page. Saving asks for the chef code (recipe-lock.js), master codes too. */
+var SB_URL = 'https://zrpglswalgjbtghudmhu.supabase.co';
+var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpycGdsc3dhbGdqYnRnaHVkbWh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTIyMjQsImV4cCI6MjA5NjQ4ODIyNH0.pfABN-so4xINK7nHxXUlVeTO4g0h0l6ILHVwpoKrbds';
+var FOH_URL = 'https://paoaivwtkzujmrgrfjuq.supabase.co';
+var FOH_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBhb2Fpdnd0a3p1am1yZ3JmanVxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwNzAxMzAsImV4cCI6MjA5NjY0NjEzMH0.VynG9PBeIaqRG2lkMEuzskkcB11EhR-UfO9eGYsaUxk';
+var EV_LINK = '__till_link__', EV_SUG = '__till_suggest__', EV_NOTE = '__till_note__';
+var DAYS = 45, PAGE = 40;
+var S = { items:null, recipes:null, byId:{}, links:{}, sug:{}, notes:{}, cost:{ state:'idle' }, f:'check', q:'', shown:PAGE,
+          pick:{}, full:{}, edit:{}, saving:{}, err:null, bulkBusy:false, from:'', to:'' };
+
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function today(){ var d = new Date(Date.now() + 4*3600000 - 6*3600000); return d.toISOString().slice(0,10); }   // Dubai, business day rolls at 6 AM
+function addD(iso, n){ var d = new Date(iso+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function dLabel(iso){ return new Date(iso+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}); }
+function n0(v){ return Number(v||0).toLocaleString('en-US',{maximumFractionDigits:0}); }
+function n2(v){ return Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function key(n){ return String(n||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
+function words(n){ return String(n||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(function(w){ return w.length > 2 && ['the','con','alla','allo','del','della','di','al','pcs','100g'].indexOf(w) < 0; }); }
+function isBL(it){ return /^business lunch/i.test(it.family||'') || /^BL\s/.test(it.item||''); }
+
+async function sbGet(path){
+  var r = await fetch(SB_URL + '/rest/v1/' + path, { headers:{ apikey:SB_KEY, Authorization:'Bearer '+SB_KEY } });
+  if(!r.ok) throw new Error('HTTP '+r.status); return r.json();
+}
+async function loadItems(){
+  S.to = addD(today(), -1); S.from = addD(S.to, -(DAYS-1));
+  try {
+    var r = await fetch(FOH_URL + '/rest/v1/rpc/kitchen_food_till_items?p_from=' + S.from + '&p_to=' + S.to, { headers:{ apikey:FOH_KEY, Authorization:'Bearer '+FOH_KEY } });
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    var rows = await r.json();
+    S.items = rows.filter(function(x){ return !isBL(x); }).map(function(x){ return { till:String(x.item), family:String(x.family||'').replace(/\s*\(Fd\)\s*$/,''), qty:Number(x.qty)||0, net:Number(x.net)||0, last:x.last_day }; })
+      .sort(function(a,b){ return b.net - a.net || b.qty - a.qty || a.till.localeCompare(b.till); });
+    S.blCount = rows.length - S.items.length;
+  } catch(e){ S.items = S.items || []; S.err = 'The till names could not be read from Simphony sales: ' + (e && e.message || e); }
+  paint();
+}
+async function loadRecipes(){
+  try {
+    var rows = await sbGet('recipes?select=id,name,archived&kind=eq.main&order=name');
+    S.byId = {}; rows.forEach(function(x){ S.byId[x.id] = x; });
+    S.recipes = rows.filter(function(x){ return !x.archived; }).sort(function(a,b){ return String(a.name).trim().localeCompare(String(b.name).trim(), 'en', { sensitivity:'base' }); });
+    S.byKey = {}; S.recipes.forEach(function(x){ S.byKey[key(x.name)] = x; });
+  } catch(e){ S.recipes = S.recipes || []; S.err = 'The recipe list could not be read: ' + (e && e.message || e); }
+  paint();
+}
+async function loadLinks(){
+  try {
+    var rows = await sbGet('kitchen_event_overrides?select=event_id,dish_name,label,set_by,updated_at&event_id=in.(' + [EV_LINK,EV_SUG,EV_NOTE].join(',') + ')');
+    var L = {}, G = {}, N = {};
+    (rows||[]).forEach(function(x){
+      if(!x.label) return;
+      if(x.event_id === EV_LINK) L[x.dish_name] = { label:x.label, by:x.set_by, at:x.updated_at };
+      else if(x.event_id === EV_SUG) G[x.dish_name] = x.label;
+      else N[x.dish_name] = x.label;
+    });
+    S.links = L; S.sug = G; S.notes = N; S.linksReady = true;
+  } catch(e){ S.err = 'The links could not be read: ' + (e && e.message || e); }
+  paint();
+}
+function costEngine(){
+  if(S.cost.p) return S.cost.p;
+  S.cost = { state:'loading' };
+  S.cost.p = new Promise(function(resolve, reject){
+    var f = document.createElement('iframe'), done = false;
+    f.src = 'recipe-create.html?costbridge=1&origin=' + encodeURIComponent(location.origin);
+    f.setAttribute('aria-hidden','true'); f.tabIndex = -1; f.setAttribute('inert','');
+    f.style.cssText = 'position:fixed;width:1px;height:1px;left:-9999px;top:0;border:0;visibility:hidden';
+    function finish(err, list){ if(done) return; done = true; clearTimeout(t); window.removeEventListener('message', on);
+      setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); }, 0); if(err) reject(err); else resolve(list); }
+    function on(e){ if(e.origin !== location.origin || !e.data || e.data.type !== 'rk-costs') return;
+      if(e.data.ok) finish(null, e.data.list || []); else finish(new Error(e.data.error || 'the recipe book could not cost the dishes')); }
+    window.addEventListener('message', on);
+    var t = setTimeout(function(){ finish(new Error('the recipe book did not answer in 60 seconds')); }, 60000);
+    document.body.appendChild(f);
+  });
+  S.cost.p.then(function(list){
+    var by = {}; list.forEach(function(x){ by[x.id] = x; });
+    S.cost = { state:'ready', byId:by, p:S.cost.p }; paint();
+  }, function(e){ S.cost = { state:'error', err:String(e && e.message || e) }; paint(); });
+  return S.cost.p;
+}
+
+// What the screen thinks of a till name: a chef's answer first, then the suggestion.
+function sugOf(t){
+  var g = S.sug[t];
+  if(g) return g;
+  var m = S.byKey && S.byKey[key(t)];
+  return m ? m.id : '';
+}
+function status(t){
+  var l = S.links[t];
+  if(l) return l.label === '__skip__' ? 'skip' : l.label === '__new__' ? 'new' : 'linked';
+  var g = sugOf(t);
+  if(g === '__skip__') return 'skip';
+  if(!g || g === '__new__' || !S.byId[g]) return 'new';
+  return 'check';
+}
+function rName(id){ var r = S.byId[id]; return r ? r.name : 'a recipe that is no longer there'; }
+function rCost(id){ var c = S.cost.state === 'ready' && S.cost.byId[id]; return c && c.cost != null ? c.cost : null; }
+function matches(t){
+  var w = words(t); if(!w.length || !S.recipes) return [];
+  return S.recipes.map(function(x){ var n = words(x.name).join(' '); return { x:x, s:w.filter(function(v){ return n.indexOf(v.slice(0,Math.max(4, v.length-2))) > -1; }).length }; })
+    .filter(function(o){ return o.s > 0; }).sort(function(a,b){ return b.s - a.s || a.x.name.localeCompare(b.x.name); }).slice(0,8).map(function(o){ return o.x; });
+}
+function locked(){ return typeof RecipeLock !== 'undefined' && !RecipeLock.isOpen(); }
+function who(){ try { return sessionStorage.getItem('kitchen-recipe-edit-who') || 'kitchen'; } catch(e){ return 'kitchen'; } }
+async function upsert(list){
+  var r = await fetch(SB_URL + '/rest/v1/kitchen_event_overrides?on_conflict=event_id,dish_name', { method:'POST',
+    headers:{ apikey:SB_KEY, Authorization:'Bearer '+SB_KEY, 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify(list) });
+  if(!r.ok){ var tx = ''; try { tx = await r.text(); } catch(e){} throw new Error('HTTP '+r.status+(tx?' '+tx.slice(0,120):'')); }
+}
+async function answer(i, label){
+  var it = S.items[i]; if(!it || !label) return;
+  if(locked()){ var ok = await RecipeLock.ask('Linking till names to recipes?'); if(!ok) return; }
+  S.saving[i] = true; S.err = null; paint();
+  try {
+    var w = who(), at = new Date().toISOString();
+    await upsert([{ event_id:EV_LINK, dish_name:it.till, label:label, set_by:w, updated_at:at }]);
+    S.links[it.till] = { label:label, by:w, at:at }; delete S.pick[i]; delete S.full[i]; delete S.edit[i];
+  } catch(e){ S.err = 'Could not save ' + it.till + ': ' + (e && e.message || e); }
+  delete S.saving[i]; paint();
+}
+function okRow(i){ var it = S.items[i]; var v = S.pick[i] != null ? S.pick[i] : sugOf(it.till); if(!v || v === '__new__' || v === '__skip__' || !S.byId[v]){ S.err = 'Pick the recipe for ' + it.till + ' first.'; paint(); return; } answer(i, v); }
+function pick(i, v){ if(v === '__other__'){ S.full[i] = true; paint(); var s = document.getElementById('sel'+i); if(s) s.focus(); return; } S.pick[i] = v; }
+function change(i){ S.edit[i] = true; paint(); }
+function cancel(i){ delete S.edit[i]; delete S.pick[i]; delete S.full[i]; paint(); }
+function setF(f){ S.f = f; S.shown = PAGE; paint(); }
+function setQ(v){ S.q = v; S.shown = PAGE; paintList(); }
+function more(){ S.shown += PAGE; paintList(); }
+function sure(t){ var n = S.notes[t] || ''; return /^(Same name|Sent to Micros)/.test(n); }
+async function okSure(){
+  var list = S.items.map(function(it, i){ return { it:it, i:i }; }).filter(function(o){ return status(o.it.till) === 'check' && sure(o.it.till); });
+  if(!list.length) return;
+  if(locked()){ var ok = await RecipeLock.ask('Linking ' + list.length + ' till names to the recipe with the same name?'); if(!ok) return; }
+  S.bulkBusy = true; S.err = null; paint();
+  try {
+    var w = who(), at = new Date().toISOString();
+    await upsert(list.map(function(o){ return { event_id:EV_LINK, dish_name:o.it.till, label:sugOf(o.it.till), set_by:w, updated_at:at }; }));
+    list.forEach(function(o){ S.links[o.it.till] = { label:sugOf(o.it.till), by:w, at:at }; });
+  } catch(e){ S.err = 'Could not save them: ' + (e && e.message || e); }
+  S.bulkBusy = false; paint();
+}
+
+function counts(){
+  var c = { check:0, new:0, linked:0, skip:0, all:0 }, net = 0, netL = 0, answered = 0;
+  (S.items||[]).forEach(function(it){ var s = status(it.till); c[s]++; c.all++; if(S.links[it.till]) answered++;
+    if(s !== 'skip'){ net += it.net; if(s === 'linked') netL += it.net; } });
+  c.net = net; c.netL = netL; c.answered = answered; return c;
+}
+function rowHtml(it, i){
+  var t = it.till, s = status(t), l = S.links[t], note = S.notes[t], busy = S.saving[i];
+  var h = '<div class="row"><div><div class="t">'+esc(t)+'</div><div class="s">'+esc(it.family)+' &middot; '+n0(it.qty)+' sold &middot; '+(it.net ? 'AED '+n0(it.net) : 'sold at 0')+'</div>'
+    + (note ? '<div class="q">'+esc(note)+'</div>' : '') + '</div><div>';
+  var editing = S.edit[i] || s === 'check' || (s === 'new' && !l);
+  if(!editing){
+    if(s === 'linked'){ var c = rCost(l.label); h += '<span class="done">'+esc(rName(l.label))+'</span>'+(c != null ? ' &middot; AED '+n2(c) : '')+' <button class="lnk" onclick="change('+i+')">change</button>'; }
+    else if(s === 'skip') h += '<span class="skipd">Not food cost'+(l ? '' : ' (suggested)')+'</span> <button class="lnk" onclick="change('+i+')">change</button>';
+    else h += '<span class="newd">Needs a new recipe</span> <button class="lnk" onclick="change('+i+')">pick a recipe</button>';
+    if(l) h += '<div class="by">'+esc(l.by||'')+(l.at ? ' &middot; '+esc(dLabel(String(l.at).slice(0,10))) : '')+'</div>';
+    return h + '</div></div>';
+  }
+  var g = sugOf(t), cur = S.pick[i] != null ? S.pick[i] : (l && S.byId[l.label] ? l.label : (S.byId[g] ? g : '')), opts = [], seen = {};
+  function opt(x, tag){ if(!x || seen[x.id]) return; seen[x.id] = 1; var c = rCost(x.id); opts.push('<option value="'+esc(x.id)+'"'+(cur===x.id?' selected':'')+'>'+esc(x.name)+(tag?' '+tag:'')+(c!=null?' &middot; '+n2(c):'')+'</option>'); }
+  if(S.full[i]) (S.recipes||[]).forEach(function(x){ opt(x); });
+  else { if(cur) opt(S.byId[cur], S.byId[cur] && S.byId[cur].archived ? '(archived)' : ''); matches(t).forEach(function(x){ opt(x); }); }
+  h += '<div class="act"><select id="sel'+i+'" aria-label="Recipe for '+esc(t)+'" onchange="pick('+i+', this.value)">'
+    + (cur ? '' : '<option value="" selected>Pick its recipe&hellip;</option>') + opts.join('')
+    + (S.full[i] ? '' : '<option value="__other__">Other recipe&hellip;</option>') + '</select>'
+    + '<button class="btn go" onclick="okRow('+i+')"'+(busy?' disabled':'')+'>'+(busy?'Saving&hellip;':'OK')+'</button></div>'
+    + '<div class="act"><button class="lnk" onclick="answer('+i+',\'__new__\')">needs a new recipe</button><button class="lnk" onclick="answer('+i+',\'__skip__\')">not food cost</button>'
+    + (S.edit[i] ? '<button class="lnk" onclick="cancel('+i+')">cancel</button>' : '') + '</div>';
+  return h + '</div></div>';
+}
+function listIdx(){
+  var q = key(S.q), out = [];
+  (S.items||[]).forEach(function(it, i){
+    if(q){ if(key(it.till).indexOf(q) < 0 && key(it.family).indexOf(q) < 0 && !(S.links[it.till] && key(rName(S.links[it.till].label)).indexOf(q) > -1)) return; }
+    else if(S.f !== 'all' && status(it.till) !== S.f && !S.edit[i]) return;
+    out.push(i);
+  });
+  return out;
+}
+function paintList(){
+  var el = document.getElementById('list'); if(!el) return;
+  var idx = listIdx(), shown = idx.slice(0, S.shown);
+  el.innerHTML = idx.length ? shown.map(function(i){ return rowHtml(S.items[i], i); }).join('')
+      + (idx.length > shown.length ? '<button class="more" onclick="more()">Show '+Math.min(PAGE, idx.length-shown.length)+' more of '+(idx.length-shown.length)+'</button>' : '')
+    : '<div class="note">'+(S.q ? 'No till name matches.' : S.f === 'check' ? 'Nothing left to check here.' : 'None.')+'</div>';
+}
+function paint(){
+  var app = document.getElementById('app');
+  var ready = S.items && S.recipes && S.linksReady;
+  var h = ['<div class="top"><div><div class="k">Food cost &middot; &agrave; la carte</div><h2>Till names to recipes</h2></div></div>'];
+  if(S.err) h.push('<div class="bad">'+esc(S.err)+'</div>');
+  if(!ready){ h.push('<div class="note">Reading the till names and the recipes&hellip;</div>'); app.innerHTML = h.join(''); return; }
+  var c = counts(), nSure = S.items.filter(function(it){ return status(it.till) === 'check' && sure(it.till); }).length;
+  h.push('<div class="tiles">'
+    + '<div class="tile"><div class="l">To check</div><div class="v">'+n0(c.check)+'</div><div class="s">'+n0(c.answered)+' of '+n0(c.all)+' food till names answered</div></div>'
+    + '<div class="tile"><div class="l">Food sales linked</div><div class="v">'+(c.net ? Math.round(c.netL/c.net*100) : 0)+'%</div><div class="s">AED '+n0(c.netL)+' of '+n0(c.net)+'</div></div>'
+    + '<div class="tile"><div class="l">Sales read</div><div class="v" style="font-size:22px">'+esc(dLabel(S.from))+' &ndash; '+esc(dLabel(S.to))+'</div><div class="s">Simphony, last '+DAYS+' days</div></div></div>');
+  var F = [['check','To check'],['new','No recipe'],['linked','Linked'],['skip','Not food cost'],['all','All']];
+  h.push('<div class="chips">' + F.map(function(f){ return '<button class="chip'+(S.f===f[0] && !S.q ?' on':'')+'" onclick="setF(\''+f[0]+'\')">'+f[1]+' '+n0(c[f[0]])+'</button>'; }).join('')
+    + '<input class="search" type="search" placeholder="Find a till name" aria-label="Find a till name" value="'+esc(S.q)+'" oninput="setQ(this.value)"></div>');
+  if(nSure && S.f === 'check' && !S.q) h.push('<div class="bulk"><span>'+n0(nSure)+' have the same name as a recipe, or were sent to Micros with it.</span><button class="btn go" onclick="okSure()"'+(S.bulkBusy?' disabled':'')+'>'+(S.bulkBusy?'Saving&hellip;':'OK all '+n0(nSure))+'</button></div>');
+  h.push('<div class="rows" id="list"></div>');
+  h.push('<div class="note">Biggest sellers first. '+(S.blCount ? n0(S.blCount)+' Business lunch lines are linked month by month on the Business lunch page, so they are not here. ' : '')
+    + (S.cost.state === 'ready' ? 'Recipe costs on today&rsquo;s FMC prices.' : S.cost.state === 'error' ? 'Recipe costs could not be read.' : 'Costing the recipes&hellip;') + '</div>');
+  h.push('<details class="how"><summary>How this is used</summary>'
+    + '<p>Each till name from Simphony is tied to one recipe. The daily food cost is then every dish sold &times; its recipe cost.</p>'
+    + '<p>A suggestion is only a guess: nothing counts as linked until a chef presses OK. &ldquo;Not food cost&rdquo; is for a package price line or a course number: the courses carry the cost. &ldquo;Needs a new recipe&rdquo; puts it on the list of recipes to write.</p>'
+    + '<p>Course lines of set menus, canap&eacute;s, Moda Night and brunch sell at 0, but they are what the kitchen sends, so they are linked too.</p></details>');
+  var y = window.scrollY, ae = document.activeElement, sf = ae && ae.classList && ae.classList.contains('search');
+  app.innerHTML = h.join(''); paintList();
+  if(sf){ var s = app.querySelector('.search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+  window.scrollTo(0, y);
+}
+
+paint(); loadItems(); loadRecipes(); loadLinks(); costEngine();
+window.__rcpFreshen = function(){ loadItems(); loadLinks(); };
+</script>
+</body>
+</html>
