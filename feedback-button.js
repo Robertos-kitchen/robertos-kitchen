@@ -62,6 +62,11 @@
   // presses twice — so it is shrunk HERE, on the device, before anything is
   // sent. 1600px is comfortably enough to read a screen in a photograph.
   var SHOT_MAX_PX = 1600, SHOT_QUALITY = 0.8;
+  // More than one photo (17 Dec 2026, Chef Andrea, inbox 7dda31d6: "We should be
+  // able to attach more than 1 photo"). One screenshot rarely shows a whole
+  // problem: the screen before and the screen after is the usual pair. Five is
+  // the cap so a send on the venue wifi still finishes: ~300KB each = ~1.5MB.
+  var SHOT_MAX_N = 5;
   var INBOX_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBhb2Fpdnd0a3p1am1yZ3JmanVxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwNzAxMzAsImV4cCI6MjA5NjY0NjEzMH0.VynG9PBeIaqRG2lkMEuzskkcB11EhR-UfO9eGYsaUxk';
   var MAX = 1500;
   var NAME_KEY = 'rb-fb-who';          // remembered, so nobody types their name twice
@@ -117,7 +122,7 @@
     return callHook('screen') || (document.title || '').slice(0, 60);
   }
 
-  var open = false, sending = false, draft = { kind: 'problem', body: '', who: '', shot: null };
+  var open = false, sending = false, draft = { kind: 'problem', body: '', who: '', shots: [] };
 
   // ── The photo ────────────────────────────────────────────────────────────
   // accept="image/*" is what makes this one tap on a phone: iOS and Android
@@ -132,11 +137,22 @@
     var inp = document.getElementById('fbi-file');
     if (inp) inp.click();
   }
-  function onFile(inp) {
-    var f = inp && inp.files && inp.files[0];
+  // `multiple` on the input: several can be picked in one go from the library,
+  // or added one at a time with "Add another photo". Shrunk one after the other,
+  // in the order picked, so the thumbnails read in the order they chose them.
+  async function onFile(inp) {
+    var files = Array.prototype.slice.call((inp && inp.files) || []);
     // Clear it, so picking the SAME file again still fires a change event —
     // otherwise a second attempt after a failed shrink silently does nothing.
-    if (f) { shrink(f); inp.value = ''; }
+    if (inp) inp.value = '';
+    if (!files.length) return;
+    var room = SHOT_MAX_N - draft.shots.length;
+    var take = files.slice(0, Math.max(0, room)), bad = 0;
+    for (var i = 0; i < take.length; i++) { if (!(await shrink(take[i]))) bad++; }
+    paintShot(); paint();
+    if (bad) say(bad === 1 ? 'Couldn’t read one picture — try a screenshot instead.'
+                           : 'Couldn’t read ' + bad + ' pictures — try screenshots instead.', true);
+    else if (files.length > take.length) say('Up to ' + SHOT_MAX_N + ' photos — the first ' + take.length + ' were added.', true);
   }
 
   // Down to SHOT_MAX_PX and JPEG — typically 3–5MB becomes ~300KB.
@@ -155,44 +171,54 @@
       bmp.close && bmp.close();
       var blob = await new Promise(function (res) { cv.toBlob(res, 'image/jpeg', SHOT_QUALITY); });
       if (!blob) throw new Error('could not read that image');
-      draft.shot = { blob: blob, url: URL.createObjectURL(blob), kb: Math.round(blob.size / 1024) };
+      draft.shots.push({ blob: blob, url: URL.createObjectURL(blob), kb: Math.round(blob.size / 1024) });
       say('');
-      paintShot();
+      return true;
     } catch (e) {
-      // A HEIC that this browser cannot decode is the likely one. Say so plainly
-      // rather than attaching nothing and letting them think it worked.
-      draft.shot = null;
-      paintShot();
-      say('Couldn’t read that picture — try a screenshot instead.', true);
+      // A HEIC that this browser cannot decode is the likely one. The caller says
+      // so plainly rather than attaching nothing and letting them think it worked.
+      return false;
     }
-    paint();
   }
-  function dropPhoto() {
-    if (draft.shot && draft.shot.url) URL.revokeObjectURL(draft.shot.url);
-    draft.shot = null;
-    paintShot(); paint();
+  function clearShots() {
+    draft.shots.forEach(function (s) { if (s && s.url) URL.revokeObjectURL(s.url); });
+    draft.shots = [];
+  }
+  function dropPhoto(i) {
+    var s = draft.shots[i];
+    if (!s) return;
+    if (s.url) URL.revokeObjectURL(s.url);
+    draft.shots.splice(i, 1);
+    say(''); paintShot(); paint();
   }
   function paintShot() {
     var box = document.getElementById('fbi-shot');
     if (!box) return;
-    if (!draft.shot) {
-      box.innerHTML = '<button type="button" class="fbi-photo" onclick="window.FBI.photo()">'
-        + '<span style="font-size:15px;line-height:1">&#128247;</span> Add a photo</button>';
-      return;
-    }
-    box.innerHTML = '<div style="display:flex;gap:11px;align-items:flex-start">'
-      + '<img src="' + draft.shot.url + '" alt="" style="width:74px;height:74px;object-fit:cover;border-radius:9px;border:1px solid #e3d5c2">'
-      + '<div style="flex:1;min-width:0">'
-      +   '<div style="font-size:12.5px;color:#4a3b2a">Photo attached</div>'
-      +   '<div style="font-size:11px;color:#4F4535;margin-top:2px">' + draft.shot.kb + ' KB &mdash; shrunk so it sends fast</div>'
-      +   '<button type="button" class="fbi-x" style="font-size:12px;padding:4px 0;color:#8A2A1A" onclick="window.FBI.dropPhoto()">Remove</button>'
-      + '</div></div>';
+    var n = draft.shots.length;
+    var add = n >= SHOT_MAX_N ? ''
+      : '<button type="button" class="fbi-photo" onclick="window.FBI.photo()">'
+        + '<span style="font-size:15px;line-height:1">&#128247;</span> ' + (n ? 'Add another photo' : 'Add a photo') + '</button>';
+    if (!n) { box.innerHTML = add; return; }
+    var kb = draft.shots.reduce(function (a, s) { return a + s.kb; }, 0);
+    // Each photo carries its own Remove, so dropping the wrong one never means
+    // starting the others again.
+    box.innerHTML = '<div class="fbi-shots">'
+      + draft.shots.map(function (s, i) {
+          return '<div class="fbi-shot1"><img src="' + s.url + '" alt="Photo ' + (i + 1) + '">'
+            + '<button type="button" class="fbi-x" style="font-size:12px;padding:4px 0;color:#8A2A1A" '
+            + 'aria-label="Remove photo ' + (i + 1) + '" onclick="window.FBI.dropPhoto(' + i + ')">Remove</button></div>';
+        }).join('')
+      + '</div>'
+      + '<div style="font-size:11px;color:#4F4535;margin:4px 0 8px">'
+      + (n === 1 ? '1 photo' : n + ' photos') + ' attached, ' + kb + ' KB &mdash; shrunk so ' + (n === 1 ? 'it sends' : 'they send') + ' fast'
+      + (n >= SHOT_MAX_N ? '. That&rsquo;s the most one message can carry.' : '. You can add up to ' + SHOT_MAX_N + '.')
+      + '</div>' + add;
   }
 
   // Upload, and hand back the object path the row will point at. Throws on any
   // failure, because a message that CLAIMS a photo and has none is worse than
   // one that says the photo did not go.
-  async function uploadShot() {
+  async function uploadShot(shot) {
     var id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
            : String(Date.now()) + '-' + Math.round(Math.random() * 1e9);
     var path = String(cfg().app || 'app') + '/' + id + '.jpg';
@@ -204,7 +230,7 @@
         'Content-Type': 'image/jpeg',
         'x-upsert': 'false'
       },
-      body: draft.shot.blob
+      body: shot.blob
     });
     if (!res.ok) {
       var t = await res.text();
@@ -284,6 +310,9 @@
       '#fbi-card .fbi-photo{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.5px dashed #e3d5c2;',
       'border-radius:9px;padding:11px 15px;font:600 13.5px/1 inherit;color:#4F4535;cursor:pointer}',
       '#fbi-card .fbi-photo:active{background:#f7f2e8}',
+      '#fbi-card .fbi-shots{display:flex;flex-wrap:wrap;gap:10px}',
+      '#fbi-card .fbi-shot1{display:flex;flex-direction:column;align-items:center;width:74px}',
+      '#fbi-card .fbi-shot1 img{width:74px;height:74px;object-fit:cover;border-radius:9px;border:1px solid #e3d5c2;display:block}',
       '#fbi-card .fbi-more{font-size:12px;color:#4F4535;line-height:1.5;margin-top:10px}',
       '#fbi-card .fbi-find{display:block;width:100%;margin-top:11px;text-align:left;background:#f3e9da;border:1px solid #e3d5c2;',
       'border-radius:9px;padding:11px 12px;font:600 13.5px/1.35 inherit;color:#400207;cursor:pointer}',
@@ -330,8 +359,7 @@
     draft.body = (typeof pre === 'string') ? pre.slice(0, MAX) : '';
     // The photo clears with the words, not separately — a picture left over from
     // a sheet they abandoned would silently ride along on the next message.
-    if (draft.shot && draft.shot.url) URL.revokeObjectURL(draft.shot.url);
-    draft.shot = null;
+    clearShots();
     draft.who = draft.who || (function () { try { return localStorage.getItem(NAME_KEY) || ''; } catch (e) { return ''; } })()
                           || callHook('who');
     var w = document.createElement('div');
@@ -378,12 +406,12 @@
       + '</div>'
       + '<div class="fbi-lbl">In your own words</div>'
       + '<textarea id="fbi-body" rows="4" maxlength="' + MAX + '" placeholder="What went wrong, or what would make it better&hellip;" oninput="window.FBI.set(\'body\',this.value)"></textarea>'
-      + '<div class="fbi-lbl">A photo <span style="text-transform:none;letter-spacing:0">&mdash; optional</span></div>'
+      + '<div class="fbi-lbl">Photos <span style="text-transform:none;letter-spacing:0">&mdash; optional, up to ' + SHOT_MAX_N + '</span></div>'
       // accept="image/*" and no capture= : on a phone this offers the camera AND
       // the photo library, so they can shoot the screen in front of them or
       // attach the screenshot they already took. capture="camera" would force the
       // camera and lock out the screenshot, which is the commoner case by far.
-      + '<input type="file" id="fbi-file" accept="image/*" style="display:none" onchange="window.FBI.file(this)">'
+      + '<input type="file" id="fbi-file" accept="image/*" multiple style="display:none" onchange="window.FBI.file(this)">'
       + '<div id="fbi-shot"></div>'
       + '<div class="fbi-lbl">Your name <span style="text-transform:none;letter-spacing:0">&mdash; optional</span></div>'
       + '<input id="fbi-who" value="' + esc(draft.who) + '" placeholder="So we can come back to you" oninput="window.FBI.set(\'who\',this.value)">'
@@ -397,7 +425,7 @@
       +   '<div style="margin-top:7px;line-height:1.55">Your words, plus the screen you were on (<b>' + esc(sc || 'this screen') + '</b>), '
       +   'which app, the version and whether you are on a phone or a laptop &mdash; so nobody has to ask you where you were. '
       +   'Nothing else about your device is sent. Leave the name blank and it arrives anonymous. '
-      +   'A photo is optional, is made smaller on your phone before it is sent, and only Francesco can open it.</div>'
+      +   'Photos are optional, are made smaller on your phone before they are sent, and only Francesco can open them.</div>'
       + '</details>'
       + '</div>';
   }
@@ -462,15 +490,26 @@
     // not on window, so it is reached by name, not by property.
     var devLocked = (typeof FOH_DEV_READ_ONLY !== 'undefined' && FOH_DEV_READ_ONLY)
                  || (typeof DEV_READ_ONLY !== 'undefined' && DEV_READ_ONLY);
-    if (draft.shot && !devLocked) {
-      try {
-        row.shot = await uploadShot();
-      } catch (err) {
-        sending = false; paint();
-        say('The photo didn’t go through — ' + String(err && err.message || err).slice(0, 60)
-            + '. Try again, or remove it and send the words.', true);
-        return;
+    // Every photo, or the message does not go: a row saying "3 photos" with 2 in
+    // the bucket is the lie this order exists to prevent. `shot` keeps the first
+    // one, so anything that only knows the one-photo column still shows it;
+    // `shots` holds them all.
+    if (draft.shots.length && !devLocked) {
+      var paths = [];
+      for (var k = 0; k < draft.shots.length; k++) {
+        try {
+          if (draft.shots.length > 1) say('Sending photo ' + (k + 1) + ' of ' + draft.shots.length + '…');
+          paths.push(await uploadShot(draft.shots[k]));
+        } catch (err) {
+          sending = false; paint();
+          say((draft.shots.length > 1 ? 'Photo ' + (k + 1) + ' didn’t go through — ' : 'The photo didn’t go through — ')
+              + String(err && err.message || err).slice(0, 60)
+              + '. Try again, or remove it and send the rest.', true);
+          return;
+        }
       }
+      row.shot = paths[0];
+      row.shots = paths;
     }
 
     var res, txt = '';
@@ -524,8 +563,7 @@
 
     if (who) { try { localStorage.setItem(NAME_KEY, who); } catch (e) {} }
     draft.who = who;
-    if (draft.shot && draft.shot.url) URL.revokeObjectURL(draft.shot.url);
-    draft.shot = null;
+    clearShots();
     var link = who ? await fetchLink(who) : null;
     sending = false;
     done(link, who);
