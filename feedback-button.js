@@ -80,7 +80,13 @@
   // one inbox, one status page.
   var LINK_RPC = 'https://paoaivwtkzujmrgrfjuq.supabase.co/rest/v1/rpc/feedback_my_link';
   var STATUS_PAGE = 'https://robertos-leadership.github.io/robertos-foh/foh-feedback-status.html?t=';
-  var LINK_KEY = 'rb-fb-link';         // {who, url} of the last named sender on this device
+  var LINK_KEY = 'rb-fb-link';         // {who, url} of the last named sender on this device (before 17 Dec)
+  // 17 Dec 2026: the team still said they could not see their finished items.
+  // One saved link meant a shared kitchen laptop showed only whoever sent LAST,
+  // so everyone else on it lost their page. Now every named sender on this
+  // device keeps theirs, most recent first. Old single link is carried over.
+  var LINKS_KEY = 'rb-fb-links';       // [{who, url}, ...] every named sender on this device
+  var LINKS_MAX = 12;
 
   function cfg() { return window.FB_INBOX || {}; }
   function callHook(name) {
@@ -318,16 +324,39 @@
       'border-radius:9px;padding:11px 12px;font:600 13.5px/1.35 inherit;color:#400207;cursor:pointer}',
       '#fbi-card summary{cursor:pointer;color:#4F4535;font-size:12px;list-style:none}',
       '#fbi-card summary::-webkit-details-marker{display:none}',
-      '#fbi-card .fbi-mine{display:block;margin-top:11px;background:#fff;border:1.5px solid #2E6B34;border-radius:9px;',
+      '#fbi-card .fbi-mine{display:block;margin-top:7px;background:#fff;border:1.5px solid #2E6B34;border-radius:9px;',
       'padding:11px 12px;font:600 13.5px/1.35 inherit;color:#2E6B34;text-decoration:none}',
       '#fbi-card .fbi-mine.big{text-align:center;background:#2E6B34;color:#fff;font-size:15px;padding:13px 14px;margin-top:16px}'
     ].join('');
     document.head.appendChild(st);
   }
 
-  function savedLink() {
-    try { var j = JSON.parse(localStorage.getItem(LINK_KEY) || 'null'); return (j && j.url && j.who) ? j : null; }
-    catch (e) { return null; }
+  function savedLinks() {
+    var out = [];
+    try {
+      var arr = JSON.parse(localStorage.getItem(LINKS_KEY) || '[]');
+      if (Array.isArray(arr)) arr.forEach(function (j) { if (j && j.url && j.who) out.push({ who: String(j.who), url: String(j.url) }); });
+      var old = JSON.parse(localStorage.getItem(LINK_KEY) || 'null');
+      if (old && old.url && old.who) out.push({ who: String(old.who), url: String(old.url) });
+    } catch (e) {}
+    // One page per person: the same token (a name and its alias) or the same name, once.
+    var seen = {}, res = [];
+    out.forEach(function (j) {
+      var t = j.url, n = j.who.trim().toLowerCase();
+      if (seen['u' + t] || seen['n' + n]) return;
+      seen['u' + t] = seen['n' + n] = 1; res.push(j);
+    });
+    return res.slice(0, LINKS_MAX);
+  }
+  function rememberLink(link) {
+    var list = savedLinks().filter(function (j) {
+      return j.url !== link.url && j.who.trim().toLowerCase() !== link.who.trim().toLowerCase();
+    });
+    list.unshift(link);
+    try {
+      localStorage.setItem(LINKS_KEY, JSON.stringify(list.slice(0, LINKS_MAX)));
+      localStorage.removeItem(LINK_KEY);
+    } catch (e) {}
   }
   // A failed lookup costs them the link, never the send — the message is already in.
   async function fetchLink(who) {
@@ -341,13 +370,13 @@
       var j = await r.json();
       if (!j || !j.ok || !j.token) return null;
       var link = { who: who, url: STATUS_PAGE + encodeURIComponent(j.token) };
-      try { localStorage.setItem(LINK_KEY, JSON.stringify(link)); } catch (e) {}
+      rememberLink(link);
       return link;
     } catch (e) { return null; }
   }
   function linkHTML(link, big) {
     return '<a class="fbi-mine' + (big ? ' big' : '') + '" href="' + esc(link.url) + '" target="_blank" rel="noopener">'
-      + (big ? 'See where your feedback got to' : esc(link.who) + '&rsquo;s feedback &mdash; see where it got to')
+      + (big ? 'See where your feedback got to' : esc(link.who) + '&rsquo;s feedback &mdash; what you sent and what is done')
       + ' &rarr;</a>';
   }
 
@@ -397,8 +426,12 @@
       + ((window.KFIND && typeof window.KFIND.open === 'function')
           ? '<button class="fbi-find" type="button" onclick="window.FBI.find()">Looking for a recipe, an ingredient or a screen? <u>Use Find</u> &rarr;</button>'
           : '')
-      // Where they come back to it: the last named sender on this device.
-      + (savedLink() ? linkHTML(savedLink(), false) : '')
+      // Where they come back to it: every named sender on this device, latest first.
+      + (function () {
+          var L = savedLinks(); if (!L.length) return '';
+          return '<div class="fbi-lbl">Where your feedback got to <span style="text-transform:none;letter-spacing:0">&mdash; tap your name</span></div>'
+            + L.map(function (l) { return linkHTML(l, false); }).join('');
+        })()
       + '<div class="fbi-lbl">Which is it</div>'
       + '<div class="fbi-seg">'
       +   '<button type="button" id="fbi-k-problem" onclick="window.FBI.kind(\'problem\')">Something&rsquo;s wrong</button>'
