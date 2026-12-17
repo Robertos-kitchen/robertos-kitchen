@@ -82,6 +82,16 @@ tr.missrow td{background:#fbf1ee}
 .skipd{color:var(--muted)}
 .newd{color:var(--err);font-weight:700}
 .by{font-size:11.5px;color:var(--muted)}
+.pk{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45}
+.pkl{display:grid;gap:4px;margin-bottom:6px}
+.pki{display:grid;grid-template-columns:minmax(0,1fr) 4.2em 6.5em auto;gap:8px;align-items:center;font-size:13px}
+.pki .n{overflow-wrap:anywhere}
+.pki input{font-size:13.5px;padding:5px 6px;border:1px solid var(--sabbia-dark);border-radius:6px;width:100%;min-height:34px;font-family:inherit;color:var(--ink);background:#fff}
+.pki .c{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pkt{font-weight:700;color:var(--vino);font-size:13px;padding:4px 0}
+.row>div{min-width:0}
+.pkl .act select{width:100%;flex:1 1 auto}
+@media (max-width:760px){.pki{grid-template-columns:minmax(0,1fr) 3.6em 5.4em auto;gap:6px}}
 .more{display:block;width:100%;border:0;border-top:1px solid var(--sabbia-light);background:var(--door);padding:12px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--vino);cursor:pointer;font-family:inherit}
 .bulk{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--ok-bg);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--ok)}
 @media (max-width:760px){.row{grid-template-columns:1fr}.top h2{font-size:24px}}
@@ -108,6 +118,12 @@ tr.missrow td{background:#fbf1ee}
    A till name with no suggestion row (a dish added since) is matched by spelling.
    BUSINESS LUNCH "BL …" lines are linked by month on business-lunch.html, so they are
    left out here.
+   PACKAGE LINES (Chef Andrea, 17 Dec 2026: "Canapes@230 Should be link to the total cost
+   and not to a single canapes"): a package price line such as Canapes@230 carries the
+   money, so it can carry the TOTAL cost a guest of its recipes too. label =
+   '__pkg__:<recipe id>*<pieces a guest>,…'. Claude's suggestion for each canapé package
+   is built from the FOH package (event_packages) and the chef's own CP links; it only
+   pre-fills the list until a chef presses OK.
    COST: recipe-create.html?costbridge=1 — the recipe book's own costing, as on the
    Business lunch page. Saving asks for the chef code (recipe-lock.js), master codes too. */
 var SB_URL = 'https://zrpglswalgjbtghudmhu.supabase.co';
@@ -117,7 +133,7 @@ var FOH_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJl
 var EV_LINK = '__till_link__', EV_SUG = '__till_suggest__', EV_NOTE = '__till_note__';
 var DAYS = 45, PAGE = 40;
 var S = { items:null, recipes:null, byId:{}, links:{}, sug:{}, notes:{}, cost:{ state:'idle' }, f:'check', q:'', shown:PAGE,
-          pick:{}, full:{}, edit:{}, saving:{}, err:null, bulkBusy:false, from:'', to:'' };
+          pick:{}, full:{}, edit:{}, pk:{}, one:{}, saving:{}, err:null, bulkBusy:false, from:'', to:'' };
 
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function today(){ var d = new Date(Date.now() + 4*3600000 - 6*3600000); return d.toISOString().slice(0,10); }   // Dubai, business day rolls at 6 AM
@@ -128,6 +144,14 @@ function n2(v){ return Number(v||0).toLocaleString('en-US',{minimumFractionDigit
 function key(n){ return String(n||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
 function words(n){ return String(n||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(function(w){ return w.length > 2 && ['the','con','alla','allo','del','della','di','al','pcs','100g'].indexOf(w) < 0; }); }
 function isBL(it){ return /^business lunch/i.test(it.family||'') || /^BL\s/.test(it.item||''); }
+var PKG = '__pkg__:';
+function isPkg(l){ return String(l||'').indexOf(PKG) === 0; }
+function pkgParse(l){ return String(l||'').slice(PKG.length).split(',').filter(Boolean).map(function(p){ var a = p.split('*'); return { id:a[0], n:Math.min(50, Math.max(1, parseInt(a[1],10) || 1)) }; }); }
+function pkgLabel(list){ return PKG + list.map(function(x){ return x.id + '*' + x.n; }).join(','); }
+function pkgOk(list){ return list.length > 0 && list.every(function(x){ return S.byId[x.id]; }); }
+// Total a guest on today's costs; miss = recipes the recipe book cannot cost yet.
+function pkgCost(list){ var tot = 0, miss = 0; list.forEach(function(x){ var c = rCost(x.id); if(c == null) miss++; else tot += c * x.n; }); return { tot:tot, miss:miss }; }
+function pkgLine(t){ return /@\d+$/.test(t) || isPkg(S.links[t] && S.links[t].label) || isPkg(S.sug[t]); }
 
 async function sbGet(path){
   var r = await fetch(SB_URL + '/rest/v1/' + path, { headers:{ apikey:SB_KEY, Authorization:'Bearer '+SB_KEY } });
@@ -203,10 +227,12 @@ function status(t){
   if(l) return l.label === '__skip__' ? 'skip' : l.label === '__new__' ? 'new' : 'linked';
   var g = sugOf(t);
   if(g === '__skip__') return 'skip';
+  if(isPkg(g)) return pkgOk(pkgParse(g)) ? 'check' : 'new';
   if(!g || g === '__new__' || !S.byId[g]) return 'new';
   return 'check';
 }
-function rName(id){ var r = S.byId[id]; return r ? r.name : 'a recipe that is no longer there'; }
+function rName(id){ if(isPkg(id)) return 'Whole package: ' + pkgParse(id).map(function(x){ return rName(x.id); }).join(', ');
+  var r = S.byId[id]; return r ? r.name : 'a recipe that is no longer there'; }
 function rCost(id){ var c = S.cost.state === 'ready' && S.cost.byId[id]; return c && c.cost != null ? c.cost : null; }
 function matches(t){
   var w = words(t); if(!w.length || !S.recipes) return [];
@@ -228,14 +254,41 @@ async function answer(i, label){
   try {
     var w = who(), at = new Date().toISOString();
     await upsert([{ event_id:EV_LINK, dish_name:it.till, label:label, set_by:w, updated_at:at }]);
-    S.links[it.till] = { label:label, by:w, at:at }; delete S.pick[i]; delete S.full[i]; delete S.edit[i];
+    S.links[it.till] = { label:label, by:w, at:at }; delete S.pick[i]; delete S.full[i]; delete S.edit[i]; delete S.pk[i]; delete S.one[i];
   } catch(e){ S.err = 'Could not save ' + it.till + ': ' + (e && e.message || e); }
   delete S.saving[i]; paint();
 }
 function okRow(i){ var it = S.items[i]; var v = S.pick[i] != null ? S.pick[i] : sugOf(it.till); if(!v || v === '__new__' || v === '__skip__' || !S.byId[v]){ S.err = 'Pick the recipe for ' + it.till + ' first.'; paint(); return; } answer(i, v); }
 function pick(i, v){ if(v === '__other__'){ S.full[i] = true; paint(); var s = document.getElementById('sel'+i); if(s) s.focus(); return; } S.pick[i] = v; }
 function change(i){ S.edit[i] = true; paint(); }
-function cancel(i){ delete S.edit[i]; delete S.pick[i]; delete S.full[i]; paint(); }
+function cancel(i){ delete S.edit[i]; delete S.pick[i]; delete S.full[i]; delete S.pk[i]; delete S.one[i]; paint(); }
+// The package list being edited for row i: S.pk[i] = [{id, n}].
+function pkStart(i){ var t = S.items[i].till; S.pk[i] = isPkg(S.sug[t]) ? pkgParse(S.sug[t]).filter(function(x){ return S.byId[x.id]; }) : []; delete S.one[i]; paint(); }
+function pkOne(i){ delete S.pk[i]; S.one[i] = true; paint(); }
+function pkAdd(i, id){ if(!id || !S.byId[id]) return; var L = S.pk[i] || (S.pk[i] = []), x = L.filter(function(y){ return y.id === id; })[0]; if(x) x.n = Math.min(50, x.n + 1); else L.push({ id:id, n:1 }); paint(); }
+function pkN(i, j, v){ var x = S.pk[i] && S.pk[i][j]; if(!x) return; x.n = Math.min(50, Math.max(1, parseInt(v,10) || 1)); paint(); }
+function pkDel(i, j){ if(S.pk[i]) S.pk[i].splice(j, 1); paint(); }
+function okPkg(i){ var L = S.pk[i] || []; if(!pkgOk(L)){ S.err = 'Add the recipes of ' + S.items[i].till + ' first.'; paint(); return; } answer(i, pkgLabel(L)); }
+function pkHtml(i){
+  var L = S.pk[i] || [], busy = S.saving[i], ready = S.cost.state === 'ready', pc = pkgCost(L), have = {};
+  L.forEach(function(x){ have[x.id] = 1; });
+  var h = '<div class="pkl">' + (L.length ? L.map(function(x, j){ var c = rCost(x.id);
+      return '<div class="pki"><span class="n">'+esc(rName(x.id))+'</span>'
+        + '<input type="number" inputmode="numeric" min="1" max="50" step="1" value="'+x.n+'" aria-label="Pieces of '+esc(rName(x.id))+' a guest" onchange="pkN('+i+','+j+',this.value)">'
+        + '<span class="c">'+(c != null ? 'AED '+n2(c*x.n) : ready ? 'not costed' : '&hellip;')+'</span>'
+        + '<button class="lnk" onclick="pkDel('+i+','+j+')">remove</button></div>'; }).join('')
+      : '<div class="pk">No recipe in the package yet.</div>');
+  var can = (S.recipes||[]).filter(function(x){ return !have[x.id] && /^can\b/i.test(String(x.name).trim()); }),
+      rest = (S.recipes||[]).filter(function(x){ return !have[x.id] && !/^can\b/i.test(String(x.name).trim()); });
+  function o(x){ var c = rCost(x.id); return '<option value="'+esc(x.id)+'">'+esc(x.name)+(c!=null?' &middot; '+n2(c):'')+'</option>'; }
+  h += '<div class="act"><select aria-label="Add a recipe to '+esc(S.items[i].till)+'" onchange="pkAdd('+i+', this.value)"><option value="" selected>Add a recipe&hellip;</option>'
+    + (can.length ? '<optgroup label="Canap&eacute;s">'+can.map(o).join('')+'</optgroup>' : '') + '<optgroup label="All recipes">'+rest.map(o).join('')+'</optgroup></select></div>';
+  h += '<div class="pkt">'+(ready ? 'Total a guest: AED '+n2(pc.tot)+(pc.miss ? ' &middot; '+pc.miss+' not costed yet' : '') : 'Costing the recipes&hellip;')+'</div></div>';
+  h += '<div class="act"><button class="btn go" onclick="okPkg('+i+')"'+(busy?' disabled':'')+'>'+(busy?'Saving&hellip;':'OK')+'</button>'
+    + '<button class="lnk" onclick="pkOne('+i+')">one recipe instead</button><button class="lnk" onclick="answer('+i+',\'__new__\')">needs a new recipe</button><button class="lnk" onclick="answer('+i+',\'__skip__\')">not food cost</button>'
+    + (S.edit[i] ? '<button class="lnk" onclick="cancel('+i+')">cancel</button>' : '') + '</div>';
+  return h;
+}
 function setF(f){ S.f = f; S.shown = PAGE; paint(); }
 function setQ(v){ S.q = v; S.shown = PAGE; paintList(); }
 function more(){ S.shown += PAGE; paintList(); }
@@ -265,12 +318,22 @@ function rowHtml(it, i){
     + (note ? '<div class="q">'+esc(note)+'</div>' : '') + '</div><div>';
   var editing = S.edit[i] || s === 'check' || (s === 'new' && !l);
   if(!editing){
-    if(s === 'linked'){ var c = rCost(l.label); h += '<span class="done">'+esc(rName(l.label))+'</span>'+(c != null ? ' &middot; AED '+n2(c) : '')+' <button class="lnk" onclick="change('+i+')">change</button>'; }
+    if(s === 'linked' && isPkg(l.label)){ var P = pkgParse(l.label), pc = pkgCost(P);
+      h += '<span class="done">Whole package &middot; '+P.length+' recipe'+(P.length === 1 ? '' : 's')+'</span>'
+        + (S.cost.state === 'ready' ? ' &middot; AED '+n2(pc.tot)+' a guest'+(pc.miss ? ' ('+pc.miss+' not costed yet)' : '') : '')
+        + ' <button class="lnk" onclick="change('+i+')">change</button>'
+        + '<div class="pk">'+P.map(function(x){ return esc(rName(x.id))+(x.n > 1 ? ' &times;'+x.n : ''); }).join(' &middot; ')+'</div>'; }
+    else if(s === 'linked'){ var c = rCost(l.label); h += '<span class="done">'+esc(rName(l.label))+'</span>'+(c != null ? ' &middot; AED '+n2(c) : '')+' <button class="lnk" onclick="change('+i+')">change</button>'; }
     else if(s === 'skip') h += '<span class="skipd">Not food cost'+(l ? '' : ' (suggested)')+'</span> <button class="lnk" onclick="change('+i+')">change</button>';
     else h += '<span class="newd">Needs a new recipe</span> <button class="lnk" onclick="change('+i+')">pick a recipe</button>';
     if(l) h += '<div class="by">'+esc(l.by||'')+(l.at ? ' &middot; '+esc(dLabel(String(l.at).slice(0,10))) : '')+'</div>';
     return h + '</div></div>';
   }
+  if(S.pk[i] == null && !S.one[i]){
+    var base = l && isPkg(l.label) ? l.label : (!(l && S.byId[l.label]) && isPkg(sugOf(t)) ? sugOf(t) : '');
+    if(base) S.pk[i] = pkgParse(base).filter(function(x){ return S.byId[x.id]; });
+  }
+  if(S.pk[i]) return h + pkHtml(i) + '</div></div>';
   var g = sugOf(t), cur = S.pick[i] != null ? S.pick[i] : (l && S.byId[l.label] ? l.label : (S.byId[g] ? g : '')), opts = [], seen = {};
   function opt(x, tag){ if(!x || seen[x.id]) return; seen[x.id] = 1; var c = rCost(x.id); opts.push('<option value="'+esc(x.id)+'"'+(cur===x.id?' selected':'')+'>'+esc(x.name)+(tag?' '+tag:'')+(c!=null?' &middot; '+n2(c):'')+'</option>'); }
   if(S.full[i]) (S.recipes||[]).forEach(function(x){ opt(x); });
@@ -279,7 +342,7 @@ function rowHtml(it, i){
     + (cur ? '' : '<option value="" selected>Pick its recipe&hellip;</option>') + opts.join('')
     + (S.full[i] ? '' : '<option value="__other__">Other recipe&hellip;</option>') + '</select>'
     + '<button class="btn go" onclick="okRow('+i+')"'+(busy?' disabled':'')+'>'+(busy?'Saving&hellip;':'OK')+'</button></div>'
-    + '<div class="act"><button class="lnk" onclick="answer('+i+',\'__new__\')">needs a new recipe</button><button class="lnk" onclick="answer('+i+',\'__skip__\')">not food cost</button>'
+    + '<div class="act">'+(pkgLine(t) ? '<button class="lnk" onclick="pkStart('+i+')">whole package&hellip;</button>' : '')+'<button class="lnk" onclick="answer('+i+',\'__new__\')">needs a new recipe</button><button class="lnk" onclick="answer('+i+',\'__skip__\')">not food cost</button>'
     + (S.edit[i] ? '<button class="lnk" onclick="cancel('+i+')">cancel</button>' : '') + '</div>';
   return h + '</div></div>';
 }
@@ -319,8 +382,9 @@ function paint(){
     + (S.cost.state === 'ready' ? 'Recipe costs on today&rsquo;s FMC prices.' : S.cost.state === 'error' ? 'Recipe costs could not be read.' : 'Costing the recipes&hellip;') + '</div>');
   h.push('<details class="how"><summary>How this is used</summary>'
     + '<p>Each till name from Simphony is tied to one recipe. The daily food cost is then every dish sold &times; its recipe cost.</p>'
-    + '<p>A suggestion is only a guess: nothing counts as linked until a chef presses OK. &ldquo;Not food cost&rdquo; is for a package price line or a course number: the courses carry the cost. &ldquo;Needs a new recipe&rdquo; puts it on the list of recipes to write.</p>'
-    + '<p>Course lines of set menus, canap&eacute;s, Moda Night and brunch sell at 0, but they are what the kitchen sends, so they are linked too.</p></details>');
+    + '<p>A suggestion is only a guess: nothing counts as linked until a chef presses OK. &ldquo;Not food cost&rdquo; is for a course number, or a package price line whose courses carry the cost. &ldquo;Needs a new recipe&rdquo; puts it on the list of recipes to write.</p>'
+    + '<p>Course lines of set menus, canap&eacute;s, Moda Night and brunch sell at 0, but they are what the kitchen sends, so they are linked too.</p>'
+    + '<p>A package price line such as Canapes@230 can be linked to the <b>whole package</b>: every recipe in it, with the pieces a guest gets. Its cost is then the total a guest, on the same line as the money it brings in. When the daily food cost is added up, a package counts either by its total or by its pieces sent, never both.</p></details>');
   var y = window.scrollY, ae = document.activeElement, sf = ae && ae.classList && ae.classList.contains('search');
   app.innerHTML = h.join(''); paintList();
   if(sf){ var s = app.querySelector('.search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
