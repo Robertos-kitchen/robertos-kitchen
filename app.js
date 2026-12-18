@@ -1925,7 +1925,7 @@ async function undoDelete(){
 // â”€â”€ APP PAGES â”€â”€
 function hideAllPages(){
   if (typeof schedLockNow === 'function' && typeof schedUnlocked !== 'undefined' && schedUnlocked) schedLockNow();
-  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','catalogue-view','fmcmatch-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','learning-view','training-view','maintenance-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
+  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','catalogue-view','fmcmatch-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
     var el=document.getElementById(id);if(el)el.style.display='none';
   });
   document.getElementById('section-tabs').style.display='none';
@@ -2888,7 +2888,12 @@ var RECIPE_SCREENS=[
   // so the daily food cost can come from the recipe book. Lunch lines stay on LUNCH.
   {code:'TILL', view:'tilllink-view', page:'till-links.html?embed=1',
    name:'Till links',
-   meta:'Chef code. Every food name on the till tied to its recipe, biggest sellers first. Check the suggestions, OK or change them.'}
+   meta:'Chef code. Every food name on the till tied to its recipe, biggest sellers first. Check the suggestions, OK or change them.'},
+  // 18 Dec 2026, Francesco ("Yes, build it"): the daily food cost, lunch and dinner apart,
+  // from the till links and the recipe book. Read-only.
+  {code:'COST', view:'foodcost-view', page:'food-cost.html?embed=1',
+   name:'Food cost',
+   meta:'Yesterday\u2019s food cost, lunch and dinner apart: every dish sold \u00d7 its recipe cost, against Simphony food sales. And what is still to link.'}
 ];
 function openRecipes(){
   activeStation=RECIPES_KEY;
@@ -3094,7 +3099,7 @@ setInterval(function(){ var h=document.getElementById('home-view'); if(h&&h.styl
 // starts and how tall the footer actually is, every time one opens and on every turn
 // of the screen.
 function fitRecipeScreen(){
-  var v=['recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','learning-view','training-view','maintenance-view','todo-view']
+  var v=['recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','todo-view']
     .map(function(id){return document.getElementById(id);})
     .filter(function(el){return el&&el.style.display==='flex';})[0];
   if(!v) return;
@@ -3116,7 +3121,7 @@ function switchStation(key){
   if(key===CHECK_KEY){openChecklist();return;}
   activeStation=key;activeFilter=null;
   const isPass=key===PASS_KEY;
-  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','learning-view','training-view','maintenance-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
+  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
     var el=document.getElementById(id);if(el)el.style.display='none';
   });
   document.getElementById('section-tabs').style.display='flex';

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Food cost — Roberto's Kitchen</title>
+<!-- Before any code below can call fetch(): on the DEV host this blocks every write. -->
+<script src="dev-guard.js?v=1792043145"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=DM+Sans:wght@400;500;700&display=swap');
+/* The Kitchen app's own tokens (index.html :root) and the Recipes paper, as tasting.html. */
+:root{
+  --sabbia:#e1d3c2;--sabbia-light:#ede5d8;--sabbia-dark:#cfc0ad;
+  --vino:#410207;--vino-mid:#5e0a10;--terra:#c0481f;--oliva:#4b5128;
+  --ink:#2a1a10;--cream:#f5ede0;--paper:#fbf7f1;--door:#f4ede2;--muted:#6b5b50;
+  --ok:#2f5d1e;--ok-bg:#e4ecd9;--below:#7a4200;--below-bg:#f6e6cc;--err:#8f1d12;
+  --display:'Bodoni Moda',Didot,'Times New Roman',serif;
+  --sans:'DM Sans',-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px}
+body{background:linear-gradient(90deg,rgba(196,168,133,.28) 1px,transparent 1px) 0 0/80px 100%,
+  radial-gradient(circle at 86% 0,rgba(217,118,63,.12),transparent 520px),var(--paper);min-height:100vh}
+button,select{font-family:inherit;color:inherit}
+button:focus-visible,select:focus-visible{outline:3px solid var(--terra);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding:16px 16px 40px;display:grid;gap:18px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top h2{font-family:var(--display);font-weight:400;color:var(--vino);font-size:28px;margin:0;line-height:1.1}
+.top .k{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--terra);font-weight:700;margin-bottom:4px}
+.step{display:flex;align-items:center;gap:6px}
+.btn{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--vino);background:var(--sabbia-light);
+  border:1px solid var(--sabbia-dark);border-radius:3px;padding:8px 12px;cursor:pointer;min-height:36px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.go{background:var(--vino);color:var(--cream);border-color:var(--vino)}
+.wk{font-size:13px;color:var(--muted);min-width:118px;text-align:center;font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--door);border:1px solid rgba(66,1,7,.13);border-radius:8px;padding:12px 14px}
+.tile .l{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.tile .v{font-family:var(--display);font-size:30px;color:var(--vino);line-height:1.15;margin-top:4px}
+.tile .s{font-size:12px;color:var(--muted);margin-top:2px}
+.card{background:#fff;border:1px solid rgba(66,1,7,.13);border-radius:8px;overflow:hidden}
+.card h3{font-family:var(--display);font-weight:400;color:var(--vino);font-size:20px;margin:0;padding:14px 16px 10px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);font-weight:700;text-align:left;padding:9px 12px;border-top:1px solid var(--sabbia-light);border-bottom:1px solid var(--sabbia-light)}
+td{padding:10px 12px;border-bottom:1px solid var(--sabbia-light);font-variant-numeric:tabular-nums;vertical-align:top}
+.r{text-align:right}
+tr.tot td{background:var(--door);font-weight:700;color:var(--vino)}
+.miss{color:var(--err);font-weight:700}
+tr.missrow td{background:#fbf1ee}
+.why{font-size:11.5px;color:var(--err);margin-top:3px}
+.sofar{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--terra);font-weight:700;margin-left:4px}
+.link{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.link select{font-size:13px;padding:6px 8px;border:1px solid var(--sabbia-dark);border-radius:6px;background:#fff;max-width:280px}
+.dish{display:grid;grid-template-columns:minmax(0,11em) 1fr 2.6em;gap:10px;align-items:center;padding:6px 16px}
+.dish .b{height:8px;background:var(--sabbia-light)}
+.dish .b i{display:block;height:100%;background:var(--terra)}
+.dish .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dish .c{text-align:right;font-weight:700;color:var(--vino)}
+.note{font-size:12.5px;color:var(--muted);padding:10px 16px}
+.bad{background:#fbe9e5;color:var(--err);border-radius:8px;padding:11px 13px;font-size:13px}
+.how summary{cursor:pointer;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--terra);font-weight:700;padding:6px 0}
+.how p{font-size:13px;color:var(--muted);line-height:1.55;margin:6px 0;max-width:760px}
+.more{display:block;width:100%;border:0;border-top:1px solid var(--sabbia-light);background:var(--door);padding:12px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--vino);cursor:pointer;font-family:inherit}
+tr.pick td{background:#fff7ea}
+tr.go{cursor:pointer}
+tr.go:hover td{background:#fdf9f3}
+.pct{font-weight:700;color:var(--vino)}
+.dim{color:var(--muted)}
+.tile.lunch .v,.tile.dinner .v{font-size:34px}
+.scroll{overflow-x:auto}
+@media (max-width:760px){.hide-s{display:none}th,td{padding:9px 8px}.top h2{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="note">Loading&hellip;</div></div>
+<script>
+/* ── FOOD COST · lunch and dinner (18 Dec 2026) ───────────────────────────────────
+   Francesco, 18 Dec 2026 ("Yes, build it"): the daily food cost, split into lunch and
+   dinner, worked out from the till links Chef Andrea made on 17 Dec.
+
+   SALES: FOH function kitchen_food_cost_items(p_from, p_to) — read by GET, so the DEV
+   write guard lets it through. One row per day and Food till name: qty and net from
+   inc_sim_items (the daily Simphony read), plus the lunch share from food_daypart_items
+   (Simphony Menu Engineering read once per day part by the 09:00 task, step B2).
+   Lunch = day parts Breakfast + Lunch; dinner = the rest of the day (Dinner + Late
+   Dinner), so lunch + dinner is always the day's food exactly.
+   Lines rung at 0 are not in the day-part read: a Business lunch course ("BL …") is
+   lunch; any other 0 line (canapé pieces, bread) is shared out by the day's lunch share
+   of food sales.
+   COST: qty × the recipe's cost per portion, from recipe-create.html?costbridge=1 (the
+   recipe book's own costing on today's FMC prices — never a copy here).
+   LINKS: à la carte = kitchen_event_overrides '__till_link__' (a chef's answer only;
+   a suggestion never counts). '__skip__' is not food cost. '__pkg__:<id>*<n>,…' is a
+   whole package (cost = Σ portion cost × pieces). Business lunch = the month links of
+   business-lunch.html ('__bl_till_link__@YYYY-MM', same rule as its linkFor); the menu
+   price line itself ("BusinessLunch@135") carries money, not cost.
+   CANAPÉS (Chef Andrea, 17 Dec: link the package to its total): on a day a linked
+   package line sold, the "CP …" piece lines are counted by the package, not again.
+   Read-only: this page writes nothing. */
+var SB_URL = 'https://zrpglswalgjbtghudmhu.supabase.co';
+var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpycGdsc3dhbGdqYnRnaHVkbWh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTIyMjQsImV4cCI6MjA5NjQ4ODIyNH0.pfABN-so4xINK7nHxXUlVeTO4g0h0l6ILHVwpoKrbds';
+var FOH_URL = 'https://paoaivwtkzujmrgrfjuq.supabase.co';
+var FOH_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBhb2Fpdnd0a3p1am1yZ3JmanVxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwNzAxMzAsImV4cCI6MjA5NjY0NjEzMH0.VynG9PBeIaqRG2lkMEuzskkcB11EhR-UfO9eGYsaUxk';
+var DAYS = 14, PAGE = 25, PKG = '__pkg__:';
+var S = { rows:null, links:null, bl:null, cost:{ state:'idle' }, day:null, shown:PAGE, err:null };
+
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function today(){ var d = new Date(Date.now() + 4*3600000 - 6*3600000); return d.toISOString().slice(0,10); }   // Dubai, business day rolls at 6 AM
+function addD(iso, n){ var d = new Date(iso+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function dLabel(iso, long){ return new Date(iso+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:long?'long':'short',timeZone:'UTC'}); }
+function n0(v){ return Number(v||0).toLocaleString('en-US',{maximumFractionDigits:0}); }
+function n2(v){ return Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function pc(c, s){ return s > 0 ? (c/s*100).toFixed(1) + '%' : '&ndash;'; }
+function till(n){ return String(n||'').replace(/\s+/g,' ').trim(); }
+function norm(n){ return till(n).toLowerCase(); }
+function isBL(r){ return /^business lunch/i.test(r.family||'') || /^BL\s/.test(r.item||''); }
+function isMenu(n){ return /^\s*[A-Za-z]+?\s*lunch\s*@\s*\d/i.test(String(n||'')); }
+function isPkg(l){ return String(l||'').indexOf(PKG) === 0; }
+function pkgParse(l){ return String(l||'').slice(PKG.length).split(',').filter(Boolean).map(function(p){ var a = p.split('*'); return { id:a[0], n:Math.min(50, Math.max(1, parseInt(a[1],10) || 1)) }; }); }
+
+async function sbGet(path){
+  var r = await fetch(SB_URL + '/rest/v1/' + path, { headers:{ apikey:SB_KEY, Authorization:'Bearer '+SB_KEY } });
+  if(!r.ok) throw new Error('HTTP '+r.status); return r.json();
+}
+async function loadRows(){
+  S.to = addD(today(), -1); S.from = addD(S.to, -(DAYS-1));
+  try {
+    var all = [], off = 0;
+    for(;;){
+      var r = await fetch(FOH_URL + '/rest/v1/rpc/kitchen_food_cost_items?p_from=' + S.from + '&p_to=' + S.to + '&order=day,family,item&limit=1000&offset=' + off,
+        { headers:{ apikey:FOH_KEY, Authorization:'Bearer '+FOH_KEY } });
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      var part = await r.json(); all = all.concat(part);
+      if(part.length < 1000) break; off += 1000;
+    }
+    S.rows = all.map(function(x){ return { day:x.day, family:String(x.family||''), item:String(x.item||''), qty:+x.qty||0, net:+x.net||0,
+      lq:+x.lunch_qty||0, ln:+x.lunch_net||0, split:!!x.split_read }; });
+    var days = S.rows.map(function(x){ return x.day; }).sort();
+    S.last = days.length ? days[days.length-1] : null;
+    if(!S.day || S.day > S.to) S.day = S.last;
+  } catch(e){ S.rows = S.rows || []; S.err = 'The food sales could not be read: ' + (e && e.message || e); }
+  paint();
+}
+async function loadLinks(){
+  try {
+    var a = await sbGet('kitchen_event_overrides?select=dish_name,label&event_id=eq.__till_link__');
+    var L = {}; (a||[]).forEach(function(x){ if(x.label) L[x.dish_name] = x.label; }); S.links = L;
+    var b = await sbGet('kitchen_event_overrides?select=event_id,dish_name,label&event_id=like.' + encodeURIComponent('*bl_till_link*'));
+    var M = {}; (b||[]).forEach(function(x){
+      var e = String(x.event_id||''), mk = e === '__bl_till_link__' ? '' : ((e.match(/^__bl_till_link__@(\d{4}-\d{2})$/) || [])[1]);
+      if(mk == null || !x.label) return; (M[mk] = M[mk] || {})[x.dish_name] = x.label; });
+    S.bl = M;
+  } catch(e){ S.links = S.links || {}; S.bl = S.bl || {}; S.err = 'The till links could not be read: ' + (e && e.message || e); }
+  paint();
+}
+function costEngine(){
+  if(S.cost.p) return S.cost.p;
+  S.cost = { state:'loading' };
+  S.cost.p = new Promise(function(resolve, reject){
+    var f = document.createElement('iframe'), done = false;
+    f.src = 'recipe-create.html?costbridge=1&origin=' + encodeURIComponent(location.origin);
+    f.setAttribute('aria-hidden','true'); f.tabIndex = -1; f.setAttribute('inert','');
+    f.style.cssText = 'position:fixed;width:1px;height:1px;left:-9999px;top:0;border:0;visibility:hidden';
+    function finish(err, list){ if(done) return; done = true; clearTimeout(t); window.removeEventListener('message', on);
+      setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); }, 0); if(err) reject(err); else resolve(list); }
+    function on(e){ if(e.origin !== location.origin || !e.data || e.data.type !== 'rk-costs') return;
+      if(e.data.ok) finish(null, e.data.list || []); else finish(new Error(e.data.error || 'the recipe book could not cost the dishes')); }
+    window.addEventListener('message', on);
+    var t = setTimeout(function(){ finish(new Error('the recipe book did not answer in 60 seconds')); }, 60000);
+    document.body.appendChild(f);
+  });
+  S.cost.p.then(function(list){
+    var by = {}, bn = {}; list.forEach(function(x){ by[x.id] = x; bn[norm(x.name)] = x; });
+    S.cost = { state:'ready', byId:by, byName:bn, p:S.cost.p }; paint();
+  }, function(e){ S.cost = { state:'error', err:String(e && e.message || e) }; paint(); });
+  return S.cost.p;
+}
+
+// Business lunch: the same month rule as business-lunch.html linkFor / resolve.
+function blLink(t, iso, later){
+  var L = S.bl || {}, ym = String(iso).slice(0,7), ks = Object.keys(L).filter(function(k){ return L[k][t]; }).sort();
+  if(!ks.length) return null;
+  if(L[ym] && L[ym][t]) return L[ym][t];
+  var before = ks.filter(function(k){ return k < ym; }), after = ks.filter(function(k){ return k > ym; });
+  return before.length ? L[before[before.length-1]][t] : (later && after.length ? L[after[0]][t] : null);
+}
+function blRecipe(t, iso){
+  var c = S.cost, l = blLink(t, iso, false);
+  if(!l && !(c.byName && c.byName[norm(t)])) l = blLink(t, iso, true);
+  if(l && c.byId[l]) return c.byId[l];
+  return c.byName[norm(t)] || null;
+}
+// What one portion of a till line costs. state: ok | skip | inpkg | nolink | new | nocost
+function unit(r, pkgDays){
+  if(isBL(r)){
+    if(isMenu(r.item)) return { state:'skip' };
+    var b = blRecipe(till(r.item), r.day);
+    if(!b) return { state:'nolink', why:'Not linked on the Business lunch page' };
+    return b.cost != null ? { state:'ok', cost:b.cost } : { state:'nocost', why:b.name + ': ' + (b.why || 'no cost yet') };
+  }
+  if(/^CP\s/i.test(r.item) && pkgDays[r.day]) return { state:'inpkg' };
+  var l = S.links[r.item];
+  if(!l && /^\d+$/.test(till(r.item))) return { state:'skip' };                       // a course number, not a dish
+  if(!l && /@\s*\d+(\.\d+)?$/.test(till(r.item))) return { state:'pkgline', why:'Package price: its courses carry the cost, unless a chef links it to the whole package' };
+  if(!l) return { state:'nolink', why:'Not linked yet' };
+  if(l === '__skip__') return { state:'skip' };
+  if(l === '__new__') return { state:'new', why:'Needs a new recipe' };
+  if(isPkg(l)){
+    var tot = 0, miss = []; pkgParse(l).forEach(function(x){ var c = S.cost.byId[x.id]; if(!c || c.cost == null) miss.push(c ? c.name : 'a removed recipe'); else tot += c.cost * x.n; });
+    return miss.length ? { state:'nocost', why:'Package: ' + miss.join(', ') + ' has no cost' } : { state:'ok', cost:tot };
+  }
+  var c = S.cost.byId[l];
+  if(!c) return { state:'nocost', why:'The linked recipe is no longer in the book' };
+  return c.cost != null ? { state:'ok', cost:c.cost } : { state:'nocost', why:c.name + ': ' + (c.why || 'no cost yet') };
+}
+function counted(st){ return st === 'ok'; }
+function missing(st){ return st === 'nolink' || st === 'new' || st === 'nocost'; }
+
+// Every line of every day, costed and split.
+function work(){
+  var pkgDays = {};
+  S.rows.forEach(function(r){ var l = S.links[r.item]; if(r.qty > 0 && isPkg(l)) pkgDays[r.day] = true; });
+  var byDay = {};
+  S.rows.forEach(function(r){ var d = byDay[r.day] = byDay[r.day] || { day:r.day, split:r.split, net:0, ln:0, lines:[] }; d.net += r.net; d.ln += r.ln; d.lines.push(r); });
+  Object.keys(byDay).forEach(function(k){
+    var d = byDay[k], share = d.net > 0 ? d.ln / d.net : 0;
+    d.L = { s:0, c:0, m:0 }; d.D = { s:0, c:0, m:0 }; d.A = { s:0, c:0, m:0 };
+    d.lines.forEach(function(r){
+      var u = unit(r, pkgDays), lq;
+      if(r.net !== 0 || r.lq > 0) lq = r.lq; else lq = isBL(r) ? r.qty : r.qty * share;
+      if(!d.split) lq = 0;
+      r.u = u; r.lqx = lq; r.dqx = r.qty - lq;
+      r.cost = counted(u.state) ? u.cost * r.qty : 0;
+      var ln = d.split ? r.ln : 0, dn = r.net - ln, lc = counted(u.state) ? u.cost * lq : 0, dc = r.cost - lc;
+      d.L.s += ln; d.D.s += dn; d.A.s += r.net; d.L.c += lc; d.D.c += dc; d.A.c += r.cost;
+      if(missing(u.state)){ d.L.m += ln; d.D.m += dn; d.A.m += r.net; }
+    });
+  });
+  return byDay;
+}
+
+function step(n){
+  var ds = Object.keys(S.W || {}).sort(), i = ds.indexOf(S.day) + n;
+  if(i >= 0 && i < ds.length){ S.day = ds[i]; S.shown = PAGE; paint(); }
+}
+function pickDay(d){ S.day = d; S.shown = PAGE; paint(); window.scrollTo(0,0); }
+function more(){ S.shown += 1000; paint(); }
+
+function tile(cls, label, x, split){
+  if(!split) return '<div class="tile '+cls+'"><div class="l">'+label+'</div><div class="v dim">&ndash;</div><div class="s">Not split yet: read by the 09:00 run</div></div>';
+  return '<div class="tile '+cls+'"><div class="l">'+label+'</div><div class="v">'+pc(x.c, x.s)+'</div><div class="s">AED '+n0(x.c)+' cost of AED '+n0(x.s)+' food sales</div></div>';
+}
+function paint(){
+  var app = document.getElementById('app');
+  var ready = S.rows && S.links && S.bl && S.cost.state !== 'idle' && S.cost.state !== 'loading';
+  var h = ['<div class="top"><div><div class="k">Food cost &middot; lunch and dinner</div><h2>Daily food cost</h2></div>'];
+  if(ready && S.day){
+    var ds = Object.keys(S.W || {}).sort();
+    h.push('<div class="step"><button class="btn" onclick="step(-1)" aria-label="Day before"'+(ds.indexOf(S.day) <= 0 ? ' disabled' : '')+'>&lsaquo;</button><span class="wk">'+esc(dLabel(S.day))+'</span>'
+      + '<button class="btn" onclick="step(1)" aria-label="Day after"'+(ds.indexOf(S.day) >= ds.length-1 ? ' disabled' : '')+'>&rsaquo;</button></div>');
+  }
+  h.push('</div>');
+  if(S.err) h.push('<div class="bad">'+esc(S.err)+'</div>');
+  if(S.cost.state === 'error') h.push('<div class="bad">The recipe book could not cost the dishes: '+esc(S.cost.err)+'</div>');
+  if(!ready){ h.push('<div class="note">Reading the food sales, the till links and the recipe costs&hellip;</div>'); app.innerHTML = h.join(''); return; }
+  if(S.cost.state !== 'ready'){ app.innerHTML = h.join(''); return; }
+  var W = S.W = work(), d = W[S.day];
+  if(!d){ h.push('<div class="note">No food sales read for these days yet.</div>'); app.innerHTML = h.join(''); return; }
+
+  h.push('<div class="tiles">' + tile('lunch', 'Lunch', d.L, d.split) + tile('dinner', 'Dinner', d.D, d.split) + tile('', 'Whole day', d.A, true)
+    + '<div class="tile"><div class="l">Sales with a recipe cost</div><div class="v">'+(d.A.s > 0 ? Math.round((d.A.s - d.A.m)/d.A.s*100) : 0)+'%</div><div class="s">AED '+n0(d.A.m)+' of food sales not costed yet, so the true cost is a little higher</div></div></div>');
+
+  // The last 14 days.
+  var rows = Object.keys(W).sort().reverse().map(function(k){ var x = W[k];
+    return '<tr class="go'+(k === S.day ? ' pick' : '')+'" onclick="pickDay(\''+k+'\')"><td>'+esc(dLabel(k))+'</td>'
+      + '<td class="r hide-s">'+(x.split ? n0(x.L.s) : '&ndash;')+'</td><td class="r pct">'+(x.split ? pc(x.L.c, x.L.s) : '&ndash;')+'</td>'
+      + '<td class="r hide-s">'+(x.split ? n0(x.D.s) : '&ndash;')+'</td><td class="r pct">'+(x.split ? pc(x.D.c, x.D.s) : '&ndash;')+'</td>'
+      + '<td class="r pct">'+pc(x.A.c, x.A.s)+'</td><td class="r dim">'+(x.A.s > 0 ? Math.round((x.A.s - x.A.m)/x.A.s*100) : 0)+'%</td></tr>'; });
+  var T = { L:{s:0,c:0}, D:{s:0,c:0}, A:{s:0,c:0,m:0} }, allSplit = true;
+  Object.keys(W).forEach(function(k){ var x = W[k]; if(!x.split) allSplit = false; ['L','D','A'].forEach(function(p){ T[p].s += x[p].s; T[p].c += x[p].c; }); T.A.m += x.A.m; });
+  rows.push('<tr class="tot"><td>'+DAYS+' days</td><td class="r hide-s">'+n0(T.L.s)+'</td><td class="r">'+pc(T.L.c, T.L.s)+'</td><td class="r hide-s">'+n0(T.D.s)+'</td><td class="r">'+pc(T.D.c, T.D.s)+'</td><td class="r">'+pc(T.A.c, T.A.s)+'</td><td class="r">'+(T.A.s > 0 ? Math.round((T.A.s - T.A.m)/T.A.s*100) : 0)+'%</td></tr>');
+  h.push('<div class="card"><h3>Last '+DAYS+' days</h3><div class="scroll"><table><thead><tr><th>Day</th><th class="r hide-s">Lunch sales</th><th class="r">Lunch</th><th class="r hide-s">Dinner sales</th><th class="r">Dinner</th><th class="r">Day</th><th class="r">Costed</th></tr></thead><tbody>'
+    + rows.join('') + '</tbody></table></div>' + (allSplit ? '' : '<div class="note">A day with &ndash; has not been split into lunch and dinner yet.</div>') + '</div>');
+
+  // What was sent that day.
+  var L = d.lines.filter(function(r){ return r.qty !== 0 && r.u.state !== 'skip' && r.u.state !== 'inpkg'; })
+    .sort(function(a,b){ return b.cost - a.cost || b.net - a.net || a.item.localeCompare(b.item); });
+  var show = L.slice(0, S.shown);
+  h.push('<div class="card"><h3>Dishes sold &middot; '+esc(dLabel(S.day, true))+'</h3><div class="scroll"><table><thead><tr><th>Till name</th><th class="r">Lunch</th><th class="r">Dinner</th><th class="r hide-s">Cost each</th><th class="r">Cost</th><th class="r hide-s">Sales</th></tr></thead><tbody>'
+    + show.map(function(r){ var m = missing(r.u.state);
+      return '<tr'+(m ? ' class="missrow"' : '')+'><td>'+esc(r.item)+(m || r.u.state === 'pkgline' ? '<div class="why">'+esc(r.u.why)+'</div>' : '')+'</td>'
+        + '<td class="r">'+(d.split ? n0(r.lqx) : '&ndash;')+'</td><td class="r">'+(d.split ? n0(r.dqx) : n0(r.qty))+'</td>'
+        + '<td class="r hide-s">'+(m || r.u.state === 'pkgline' ? '&ndash;' : n2(r.u.cost))+'</td><td class="r">'+(m ? '<span class="miss">?</span>' : r.u.state === 'pkgline' ? '<span class="dim">courses</span>' : n2(r.cost))+'</td><td class="r hide-s">'+n2(r.net)+'</td></tr>'; }).join('')
+    + '</tbody></table></div>' + (L.length > show.length ? '<button class="more" onclick="more()">Show all '+n0(L.length)+'</button>' : '') + '</div>');
+
+  // Still to link, over the 14 days.
+  var G = {};
+  Object.keys(W).forEach(function(k){ W[k].lines.forEach(function(r){ if(!missing(r.u.state) && r.u.state !== 'pkgline') return; var g = G[r.item] = G[r.item] || { item:r.item, why:r.u.why, qty:0, net:0 }; g.qty += r.qty; g.net += r.net; }); });
+  var gl = Object.keys(G).map(function(k){ return G[k]; }).sort(function(a,b){ return (a.why.indexOf('Package') === 0) - (b.why.indexOf('Package') === 0) || b.net - a.net || b.qty - a.qty; });
+  if(gl.length) h.push('<div class="card"><h3>Not costed yet &middot; last '+DAYS+' days</h3><div class="scroll"><table><thead><tr><th>Till name</th><th>Why</th><th class="r">Sold</th><th class="r">Sales</th></tr></thead><tbody>'
+    + gl.map(function(g){ return '<tr><td>'+esc(g.item)+'</td><td class="dim">'+esc(g.why)+'</td><td class="r">'+n0(g.qty)+'</td><td class="r">'+n0(g.net)+'</td></tr>'; }).join('')
+    + '</tbody></table></div><div class="note">A chef links these on Recipes &rarr; Till links (Business lunch lines on Recipes &rarr; Business lunch).</div></div>');
+
+  h.push('<details class="how"><summary>How this is worked out</summary>'
+    + '<p>Food sales come from Simphony each morning: every food line sold, with the lunch part read from Simphony&rsquo;s own Lunch day part. Lunch and dinner always add up to the day.</p>'
+    + '<p>Cost is each dish sold &times; its recipe cost per portion, on today&rsquo;s FMC prices. Only a chef&rsquo;s link counts; a dish with no link, or a recipe with no cost yet, is listed under &ldquo;Not costed yet&rdquo; and left out, so the real percentage is a little higher than shown.</p>'
+    + '<p>A package price line (Set Menu SPL@500, CanapeSPL@90&hellip;) carries the money while its courses, rung at 0, carry the cost. Left unlinked it is listed at the bottom but not counted as missing; if its courses are not rung, a chef links it to the whole package on Till links. Course numbers (1, 2, 3&hellip;) are not dishes and are left out.</p>'
+    + '<p>Food cost % = cost &divide; food sales after discounts, without service charge and VAT. Lines rung at 0 (Business lunch courses, canap&eacute; pieces, bread) cost but bring nothing in: a Business lunch course counts at lunch, any other 0 line is shared by the day&rsquo;s lunch share. On a day a canap&eacute; package was sold and linked to its whole package, the CP pieces are counted by the package, not twice.</p></details>');
+  var y = window.scrollY; app.innerHTML = h.join(''); window.scrollTo(0, y);
+}
+
+paint(); loadRows(); loadLinks(); costEngine();
+window.__rcpFreshen = function(){ loadRows(); loadLinks(); };
+</script>
+</body>
+</html>
