@@ -155,10 +155,20 @@ async function loadLinks(){
   } catch(e){ S.links = S.links || {}; S.bl = S.bl || {}; S.err = 'The till links could not be read: ' + (e && e.message || e); }
   paint();
 }
+// 18 Dec 2026: costing the whole recipe book takes ~11 s, so the last costs are kept on
+// this device (localStorage, 7 days) and the page opens on them at once; the fresh
+// costs are worked out in the background and the page redraws when they arrive.
+var COST_KEY = 'rk-foodcost-costs-v1';
+function useCosts(list, at, fresh){
+  var by = {}, bn = {}; (list||[]).forEach(function(x){ by[x.id] = x; bn[norm(x.name)] = x; });
+  S.cost = { state:'ready', byId:by, byName:bn, at:at, fresh:fresh };
+}
 function costEngine(){
-  if(S.cost.p) return S.cost.p;
-  S.cost = { state:'loading' };
-  S.cost.p = new Promise(function(resolve, reject){
+  if(S.costP) return S.costP;
+  try { var c = JSON.parse(localStorage.getItem(COST_KEY) || 'null');
+    if(c && c.list && c.list.length && Date.now() - c.at < 7*86400000) useCosts(c.list, c.at, false); } catch(e){}
+  if(S.cost.state !== 'ready') S.cost = { state:'loading', t0:Date.now() };
+  S.costP = new Promise(function(resolve, reject){
     var f = document.createElement('iframe'), done = false;
     f.src = 'recipe-create.html?costbridge=1&origin=' + encodeURIComponent(location.origin);
     f.setAttribute('aria-hidden','true'); f.tabIndex = -1; f.setAttribute('inert','');
@@ -171,11 +181,17 @@ function costEngine(){
     var t = setTimeout(function(){ finish(new Error('the recipe book did not answer in 60 seconds')); }, 60000);
     document.body.appendChild(f);
   });
-  S.cost.p.then(function(list){
-    var by = {}, bn = {}; list.forEach(function(x){ by[x.id] = x; bn[norm(x.name)] = x; });
-    S.cost = { state:'ready', byId:by, byName:bn, p:S.cost.p }; paint();
-  }, function(e){ S.cost = { state:'error', err:String(e && e.message || e) }; paint(); });
-  return S.cost.p;
+  S.costP.then(function(list){
+    var at = Date.now(); useCosts(list, at, true);
+    try { localStorage.setItem(COST_KEY, JSON.stringify({ at:at, list:list.map(function(x){ return { id:x.id, name:x.name, cost:x.cost, why:x.why }; }) })); } catch(e){}
+    paint();
+  }, function(e){
+    if(S.cost.state === 'ready') S.cost.err = String(e && e.message || e);
+    else S.cost = { state:'error', err:String(e && e.message || e) };
+    paint();
+  });
+  var tick = setInterval(function(){ if(S.cost.state !== 'loading') return clearInterval(tick); paint(); }, 1000);
+  return S.costP;
 }
 
 // Business lunch: the same month rule as business-lunch.html linkFor / resolve.
@@ -264,8 +280,12 @@ function paint(){
   h.push('</div>');
   if(S.err) h.push('<div class="bad">'+esc(S.err)+'</div>');
   if(S.cost.state === 'error') h.push('<div class="bad">The recipe book could not cost the dishes: '+esc(S.cost.err)+'</div>');
-  if(!ready){ h.push('<div class="note">Reading the food sales, the till links and the recipe costs&hellip;</div>'); app.innerHTML = h.join(''); return; }
+  if(!ready){
+    var sec = S.cost.t0 ? Math.round((Date.now() - S.cost.t0)/1000) : 0;
+    h.push('<div class="note">'+(S.rows && S.links && S.bl ? 'Sales read. Costing every recipe in the book&hellip; '+sec+' s (about 10 s the first time on this device; after that the page opens at once).' : 'Reading the food sales and the till links&hellip;')+'</div>');
+    app.innerHTML = h.join(''); return; }
   if(S.cost.state !== 'ready'){ app.innerHTML = h.join(''); return; }
+  if(!S.cost.fresh) h.push('<div class="note">'+(S.cost.err ? 'Could not refresh the recipe costs ('+esc(S.cost.err)+'); showing' : 'Updating the recipe costs&hellip; showing')+' the costs saved '+esc(new Date(S.cost.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dubai'}))+'.</div>');
   var W = S.W = work(), d = W[S.day];
   if(!d){ h.push('<div class="note">No food sales read for these days yet.</div>'); app.innerHTML = h.join(''); return; }
 
