@@ -99,8 +99,11 @@ tr.go:hover td{background:#fdf9f3}
    CANAPÉS (18 Dec, after Aung's Simphony check): on a day linked "CP …" pieces were
    rung, the pieces count and a whole-package line does not; with no pieces, the package
    counts (Chef Andrea, 17 Dec: link the package to its total).
-   BREAD (Francesco, 18 Dec): the till numbers "1"–"5" rung after Bread Basket are
-   guests; "N" costs N × the recipe linked to "1" (Simphony: 6.076 a guest).
+   BREAD (Francesco, 18 Dec): the till numbers rung after Bread Basket (1, 2 … 11 …) are
+   guests; "N" costs N × the bread basket for one guest. That recipe is the one linked to
+   "Bread Basket" (Chef Andrea, 28 Dec: "11" = 11 × "Bread basket (1 pax)"), or to "1" if
+   Bread Basket has none. The Bread Basket line itself then costs nothing, or the bread
+   would count twice; only on a day with no number rung does each basket count as one guest.
    Read-only: this page writes nothing. */
 var SB_URL = 'https://zrpglswalgjbtghudmhu.supabase.co';
 var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpycGdsc3dhbGdqYnRnaHVkbWh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTIyMjQsImV4cCI6MjA5NjQ4ODIyNH0.pfABN-so4xINK7nHxXUlVeTO4g0h0l6ILHVwpoKrbds';
@@ -211,8 +214,14 @@ function blRecipe(t, iso){
   if(l && c.byId[l]) return c.byId[l];
   return c.byName[norm(t)] || null;
 }
+// The bread basket for ONE guest: the recipe linked to "Bread Basket", else to "1".
+function breadOne(){
+  var a = ['Bread Basket', '1'];
+  for(var i = 0; i < a.length; i++){ var l = S.links[a[i]]; if(l && !isPkg(l) && l !== '__skip__' && l !== '__new__' && S.cost.byId[l]) return S.cost.byId[l]; }
+  return null;
+}
 // What one portion of a till line costs. state: ok | skip | inpkg | nolink | new | nocost
-function unit(r, pkgDays){
+function unit(r, pkgDays, numDays){
   if(isBL(r)){
     if(isMenu(r.item)) return { state:'pkgline', tag:'courses', why:'Lunch menu price: its BL courses carry the cost' };
     var b = blRecipe(till(r.item), r.day);
@@ -222,11 +231,11 @@ function unit(r, pkgDays){
   var l = S.links[r.item];
   if(isPkg(l) && pkgDays[r.day]) return { state:'pkgline', tag:'pieces', why:'The canap\u00e9 pieces rung that day (CP \u2026) carry the cost' };
   if(/^\d+$/.test(till(r.item)) && l !== '__skip__'){                                // guests for the bread basket: "2" = bread for 2
-    var n = parseInt(till(r.item), 10), one = S.links['1'], b = one && !isPkg(one) && S.cost.byId[one];
-    if(!b) return { state:'nolink', why:'Bread for ' + n + (n === 1 ? ' guest' : ' guests') + ': on Till links, link \u201c1\u201d to the bread basket for one guest' };
+    var n = parseInt(till(r.item), 10), b = breadOne();
+    if(!b) return { state:'nolink', why:'Bread for ' + n + (n === 1 ? ' guest' : ' guests') + ': on Till links, link \u201cBread Basket\u201d to the bread basket for one guest' };
     return b.cost != null ? { state:'ok', cost:b.cost * n } : { state:'nocost', why:b.name + ': ' + (b.why || 'no cost yet') };
   }
-  if(!l && /^bread basket$/i.test(till(r.item))) return { state:'pkgline', tag:'guests', why:'The guest numbers rung after it (1, 2, 3\u2026) carry the bread cost' };
+  if(/^bread basket$/i.test(till(r.item)) && l !== '__skip__' && (!l || numDays[r.day])) return { state:'pkgline', tag:'guests', why:'The guest numbers rung after it (1, 2, 3\u2026) carry the bread cost' };
   if(!l && /@\s*\d+(\.\d+)?$/.test(till(r.item))) return { state:'pkgline', why:'Package price: its courses carry the cost, unless a chef links it to the whole package' };
   if(!l) return { state:'nolink', why:'Not linked yet' };
   if(l === '__skip__') return { state:'skip' };
@@ -246,13 +255,15 @@ function missing(st){ return st === 'nolink' || st === 'new' || st === 'nocost';
 function work(){
   var pkgDays = {};   // days the canapé pieces were rung (and linked): the pieces count, the package line does not
   S.rows.forEach(function(r){ var l = S.links[r.item]; if(r.qty > 0 && /^CP\s/i.test(r.item) && l && l !== '__skip__' && l !== '__new__') pkgDays[r.day] = true; });
+  var numDays = {};   // days the guests getting bread were rung: the numbers count, the Bread Basket line does not
+  S.rows.forEach(function(r){ if(r.qty > 0 && /^\d+$/.test(till(r.item)) && S.links[r.item] !== '__skip__') numDays[r.day] = true; });
   var byDay = {};
   S.rows.forEach(function(r){ var d = byDay[r.day] = byDay[r.day] || { day:r.day, split:r.split, net:0, ln:0, lines:[] }; d.net += r.net; d.ln += r.ln; d.lines.push(r); });
   Object.keys(byDay).forEach(function(k){
     var d = byDay[k], share = d.net > 0 ? d.ln / d.net : 0;
     d.L = { s:0, c:0, m:0 }; d.D = { s:0, c:0, m:0 }; d.A = { s:0, c:0, m:0 };
     d.lines.forEach(function(r){
-      var u = unit(r, pkgDays), lq;
+      var u = unit(r, pkgDays, numDays), lq;
       if(r.net !== 0 || r.lq > 0) lq = r.lq; else lq = isBL(r) ? r.qty : r.qty * share;
       if(!d.split) lq = 0;
       r.u = u; r.lqx = lq; r.dqx = r.qty - lq;
@@ -334,7 +345,7 @@ function paint(){
   h.push('<details class="how"><summary>How this is worked out</summary>'
     + '<p>Food sales come from Simphony each morning: every food line sold, with the lunch part read from Simphony&rsquo;s own Lunch day part. Lunch and dinner always add up to the day.</p>'
     + '<p>Cost is each dish sold &times; its recipe cost per portion, on today&rsquo;s FMC prices. Only a chef&rsquo;s link counts; a dish with no link, or a recipe with no cost yet, is listed under &ldquo;Not costed yet&rdquo; and left out, so the real percentage is a little higher than shown.</p>'
-    + '<p>A package price line (Set Menu SPL@500, CanapeSPL@90&hellip;) carries the money while its courses, rung at 0, carry the cost. Left unlinked it is listed at the bottom but not counted as missing; if its courses are not rung, a chef links it to the whole package on Till links. The numbers 1, 2, 3&hellip; rung after Bread Basket are the guests getting bread: each counts that many times the bread basket for one guest (the recipe a chef links to &ldquo;1&rdquo; on Till links).</p>'
+    + '<p>A package price line (Set Menu SPL@500, CanapeSPL@90&hellip;) carries the money while its courses, rung at 0, carry the cost. Left unlinked it is listed at the bottom but not counted as missing; if its courses are not rung, a chef links it to the whole package on Till links. The numbers 1, 2, 3&hellip; rung after Bread Basket are the guests getting bread: each counts that many times the bread basket for one guest (the recipe a chef links to &ldquo;Bread Basket&rdquo; on Till links), so 11 is 11 bread baskets.</p>'
     + '<p>Food cost % = cost &divide; food sales after discounts, without service charge and VAT. Lines rung at 0 (Business lunch courses, canap&eacute; pieces, bread) cost but bring nothing in: a Business lunch course counts at lunch, any other 0 line is shared by the day&rsquo;s lunch share. On a day the canap&eacute; pieces (CP &hellip;) were rung, the pieces sent are counted and the package line is not, so nothing counts twice; on a day with no pieces rung, a package linked to its whole package counts.</p></details>');
   var y = window.scrollY; app.innerHTML = h.join(''); window.scrollTo(0, y);
 }

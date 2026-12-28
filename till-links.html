@@ -124,6 +124,11 @@ tr.missrow td{background:#fbf1ee}
    '__pkg__:<recipe id>*<pieces a guest>,…'. Claude's suggestion for each canapé package
    is built from the FOH package (event_packages) and the chef's own CP links; it only
    pre-fills the list until a chef presses OK.
+   BREAD (Chef Andrea, 28 Dec 2026: "the app needs to calculate this cost based on the
+   number"): the till numbers 1, 2 … 11 … are the guests getting bread, rung after Bread
+   Basket. Once Bread Basket is linked to the basket for ONE guest, "N" costs N × it, here
+   and on food-cost.html (breadOne, the same rule). No link of its own is needed; a chef's
+   "not food cost" on a number still wins.
    COST: recipe-create.html?costbridge=1 — the recipe book's own costing, as on the
    Business lunch page. Saving asks for the chef code (recipe-lock.js), master codes too. */
 var SB_URL = 'https://zrpglswalgjbtghudmhu.supabase.co';
@@ -222,8 +227,17 @@ function sugOf(t){
   var m = S.byKey && S.byKey[key(t)];
   return m ? m.id : '';
 }
+// The bread basket for ONE guest: the recipe linked to "Bread Basket", else to "1" (as on food-cost.html).
+function isNum(t){ return /^\s*\d+\s*$/.test(t); }
+function breadOne(){
+  var a = ['Bread Basket', '1'];
+  for(var i = 0; i < a.length; i++){ var l = S.links[a[i]]; if(l && S.byId[l.label]) return l.label; }
+  return '';
+}
+function isBread(t){ var l = S.links[t]; return isNum(t) && !!breadOne() && !(l && l.label === '__skip__'); }
 function status(t){
   var l = S.links[t];
+  if(isBread(t)) return 'linked';
   if(l) return l.label === '__skip__' ? 'skip' : l.label === '__new__' ? 'new' : 'linked';
   var g = sugOf(t);
   if(g === '__skip__') return 'skip';
@@ -308,14 +322,24 @@ async function okSure(){
 
 function counts(){
   var c = { check:0, new:0, linked:0, skip:0, all:0 }, net = 0, netL = 0, answered = 0;
-  (S.items||[]).forEach(function(it){ var s = status(it.till); c[s]++; c.all++; if(S.links[it.till]) answered++;
+  (S.items||[]).forEach(function(it){ var s = status(it.till); c[s]++; c.all++; if(S.links[it.till] || s === 'linked') answered++;
     if(s !== 'skip'){ net += it.net; if(s === 'linked') netL += it.net; } });
   c.net = net; c.netL = netL; c.answered = answered; return c;
 }
 function rowHtml(it, i){
-  var t = it.till, s = status(t), l = S.links[t], note = S.notes[t], busy = S.saving[i];
+  var t = it.till, s = status(t), l = S.links[t], note = S.notes[t], busy = S.saving[i], bread = breadOne();
+  if(isNum(t)) note = 'Guests getting bread, rung after Bread Basket';
   var h = '<div class="row"><div><div class="t">'+esc(t)+'</div><div class="s">'+esc(it.family)+' &middot; '+n0(it.qty)+' sold &middot; '+(it.net ? 'AED '+n0(it.net) : 'sold at 0')+'</div>'
     + (note ? '<div class="q">'+esc(note)+'</div>' : '') + '</div><div>';
+  if(isNum(t) && bread){   // "11" = 11 guests: 11 x the bread basket for one guest
+    var N = parseInt(t, 10), bc = rCost(bread);
+    if(s === 'linked') h += '<span class="done">'+N+' &times; '+esc(rName(bread))+'</span>'+(bc != null ? ' &middot; AED '+n2(bc*N) : S.cost.state === 'ready' ? ' &middot; not costed yet' : '')
+      + ' <button class="lnk" onclick="answer('+i+',\'__skip__\')"'+(busy?' disabled':'')+'>not food cost</button>'
+      + (bc != null ? '<div class="by">AED '+n2(bc)+' a guest</div>' : '');
+    else h += '<span class="skipd">Not food cost</span> <button class="lnk" onclick="answer('+i+',\''+esc(bread)+'\')"'+(busy?' disabled':'')+'>count it as bread</button>'
+      + (l ? '<div class="by">'+esc(l.by||'')+(l.at ? ' &middot; '+esc(dLabel(String(l.at).slice(0,10))) : '')+'</div>' : '');
+    return h + '</div></div>';
+  }
   var editing = S.edit[i] || s === 'check' || (s === 'new' && !l);
   if(!editing){
     if(s === 'linked' && isPkg(l.label)){ var P = pkgParse(l.label), pc = pkgCost(P);
@@ -323,7 +347,8 @@ function rowHtml(it, i){
         + (S.cost.state === 'ready' ? ' &middot; AED '+n2(pc.tot)+' a guest'+(pc.miss ? ' ('+pc.miss+' not costed yet)' : '') : '')
         + ' <button class="lnk" onclick="change('+i+')">change</button>'
         + '<div class="pk">'+P.map(function(x){ return esc(rName(x.id))+(x.n > 1 ? ' &times;'+x.n : ''); }).join(' &middot; ')+'</div>'; }
-    else if(s === 'linked'){ var c = rCost(l.label); h += '<span class="done">'+esc(rName(l.label))+'</span>'+(c != null ? ' &middot; AED '+n2(c) : '')+' <button class="lnk" onclick="change('+i+')">change</button>'; }
+    else if(s === 'linked'){ var c = rCost(l.label); h += '<span class="done">'+esc(rName(l.label))+'</span>'+(c != null ? ' &middot; AED '+n2(c)+(l.label === bread && /^bread basket$/i.test(t) ? ' a guest' : '') : '')+' <button class="lnk" onclick="change('+i+')">change</button>'
+      + (l.label === bread && /^bread basket$/i.test(t) ? '<div class="pk">Counted by the number of guests rung after it: 2 is 2 baskets, 11 is 11.</div>' : ''); }
     else if(s === 'skip') h += '<span class="skipd">Not food cost'+(l ? '' : ' (suggested)')+'</span> <button class="lnk" onclick="change('+i+')">change</button>';
     else h += '<span class="newd">Needs a new recipe</span> <button class="lnk" onclick="change('+i+')">pick a recipe</button>';
     if(l) h += '<div class="by">'+esc(l.by||'')+(l.at ? ' &middot; '+esc(dLabel(String(l.at).slice(0,10))) : '')+'</div>';
@@ -382,7 +407,8 @@ function paint(){
     + (S.cost.state === 'ready' ? 'Recipe costs on today&rsquo;s FMC prices.' : S.cost.state === 'error' ? 'Recipe costs could not be read.' : 'Costing the recipes&hellip;') + '</div>');
   h.push('<details class="how"><summary>How this is used</summary>'
     + '<p>Each till name from Simphony is tied to one recipe. The daily food cost is then every dish sold &times; its recipe cost.</p>'
-    + '<p>A suggestion is only a guess: nothing counts as linked until a chef presses OK. &ldquo;Not food cost&rdquo; is for a course number, or a package price line whose courses carry the cost. &ldquo;Needs a new recipe&rdquo; puts it on the list of recipes to write.</p>'
+    + '<p>A suggestion is only a guess: nothing counts as linked until a chef presses OK. &ldquo;Not food cost&rdquo; is for a package price line whose courses carry the cost. &ldquo;Needs a new recipe&rdquo; puts it on the list of recipes to write.</p>'
+    + '<p>The numbers 1, 2, 3&hellip; are the guests getting bread, rung after Bread Basket. Link Bread Basket to the basket for <b>one</b> guest and every number is worked out from it: 11 costs 11 baskets.</p>'
     + '<p>Course lines of set menus, canap&eacute;s, Moda Night and brunch sell at 0, but they are what the kitchen sends, so they are linked too.</p>'
     + '<p>A package price line such as Canapes@230 can be linked to the <b>whole package</b>: every recipe in it, with the pieces a guest gets. Its cost is then the total a guest, on the same line as the money it brings in. When the daily food cost is added up, a package counts either by its total or by its pieces sent, never both.</p></details>');
   var y = window.scrollY, ae = document.activeElement, sf = ae && ae.classList && ae.classList.contains('search');
