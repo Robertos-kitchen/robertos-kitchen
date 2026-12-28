@@ -69,7 +69,7 @@ const KITCHEN_PROXY_SECRET = '8c8223b1916d98aefb0d95018ac5e8e9fc11de64dec1ffc5';
 // report (written 2–4am). Version updates now come solely from the ETag guard in
 // index.html, which IS guarded by busy()/__closingActive/__schedEditing and runs
 // at any hour. Do NOT re-add a hardcoded-version reload here.
-const APP_VERSION = 1798446663;
+const APP_VERSION = 1798448263;
 
 // True while someone is mid-task, so the timer below never force-refreshes over
 // live work: a focused field, editing the schedule, or writing the closing report
@@ -1049,6 +1049,7 @@ async function renderDashboard(){
       <div class="ops-card"><div class="ops-num">${prep.sos}</div><div class="ops-label">SOS items</div></div>
       <div class="ops-card"><div class="ops-num">${checks.review + checks.discard}</div><div class="ops-label">Chef attention</div></div>
       <div class="ops-card" id="kd-team"></div>
+      <div class="ops-card" id="kd-cost"></div>
     </div>
     <div class="ops-panel" id="kd-now"></div>
     ${upcomingDays.length > 1 ? `

@@ -5,7 +5,7 @@
 // renderDashboard() repaints on every prep tap, so these blocks keep their own answers (KD.src)
 // and refresh on their own clock instead of asking again on each repaint.
 var KD = { src:{}, open:{}, timer:null };
-var KD_TTL = { team:120000, book:300000, maint:300000, events:900000, done:120000 };
+var KD_TTL = { team:120000, book:300000, maint:300000, events:900000, done:120000, cost:900000 };
 
 function kdMins(t){ var m=String(t==null?'':t).match(/(\d{1,2}):(\d{2})/); return m ? (+m[1])*60+(+m[2]) : null; }
 // Minutes since the start of the SERVICE date: 01:00 after a dinner is 1500, not 60.
@@ -91,6 +91,13 @@ var KD_READ = {
     ]);
     // Each line stands alone: one table that fails must not blank the other three.
     return { ml:ml, checks:a[0], market:a[1], fish:a[2], count:a[3] };
+  },
+  // Saved once a morning by the 09:00 Simphony task from the Food cost screen's own figures
+  // (food-cost-days.sql). Worked out there, only shown here.
+  cost: async function(){
+    var y=kdShift(TODAY,-1);
+    return { y:y, days:kdOk(await sb.from('food_cost_days').select('day,food_net,lunch_net,dinner_net,cost,lunch_cost,dinner_cost,uncosted_net,bread_missing')
+      .lte('day',y).order('day',{ascending:false}).limit(7)) };
   }
 };
 
@@ -137,7 +144,7 @@ function kdRefresh(){
   kdPaint();
 }
 function kdPaint(){
-  [['kd-team',kdTeamCard],['kd-now',kdNowHtml],['kd-more',kdMoreHtml]].forEach(function(p){
+  [['kd-cost',kdCostCard],['kd-team',kdTeamCard],['kd-now',kdNowHtml],['kd-more',kdMoreHtml]].forEach(function(p){
     var el=document.getElementById(p[0]); if(!el) return;
     var h=p[1](); if(el.__kd!==h){ el.__kd=h; el.innerHTML=h; }
   });
@@ -156,6 +163,28 @@ function kdTeamCard(){
     sub=[t.late.length?t.late.length+' not clocked in':'', t.waiting?t.waiting+' waiting for the clock':'', t.later?t.later+' start later':''].filter(Boolean).join(' · ')||'Everyone is in';
   }
   return '<div class="ops-num">'+num+'</div><div class="ops-label">Team in</div>'+(sub?'<div class="kd-cardsub">'+sub+'</div>':'');
+}
+
+// Percentages only: this card is on the wall screens, so no sales or cost in AED.
+function kdCostCard(){
+  var c=kdGet('cost'), num='—', label='Food cost yesterday', sub=[];
+  function pc(a,b){ return +b>0 ? (a/b*100).toFixed(1)+'%' : '—'; }
+  function costed(d){ return 1-d.uncosted_net/d.food_net; }
+  if(c==='wait') num='…';
+  else if(c==='fail') sub.push('Could not be read');
+  else if(!c.days.length) sub.push('No day saved yet');
+  else {
+    var d=c.days[0], from=kdShift(d.day,-6), s=0, k=0, n=0;
+    num=pc(d.cost,d.food_net);
+    if(d.day!==c.y){ label='Food cost '+kdDay(d.day); sub.push('<b class="kd-al">Yesterday is not in yet</b>'); }
+    // Under 95% of sales with a recipe cost, the % reads lower than the truth.
+    if(costed(d)<0.95) sub.push('<b class="kd-al">Incomplete: '+Math.floor(costed(d)*100)+'% of sales costed</b>');
+    if(d.lunch_net!=null) sub.push([['Lunch',d.lunch_net,d.lunch_cost],['Dinner',d.dinner_net,d.dinner_cost]].map(function(x){ return +x[1]>0 ? x[0]+'&nbsp;'+pc(x[2],x[1]) : 'No '+x[0].toLowerCase()+' sales'; }).join(' · '));
+    c.days.forEach(function(x){ if(x.day>=from && costed(x)>=0.95){ s+=+x.food_net; k+=+x.cost; n++; } });
+    if(n>1) sub.push('7-day average '+pc(k,s)+(n<7?' ('+n+'&nbsp;complete&nbsp;days)':''));
+    sub.push('From recipes'+(d.bread_missing?', bread not counted':''));
+  }
+  return '<div class="ops-num">'+num+'</div><div class="ops-label">'+label+'</div>'+(sub.length?'<div class="kd-cardsub">'+sub.join('<br>')+'</div>':'');
 }
 
 // One line of "Needs you now": tone, headline, detail rows and the module it opens.

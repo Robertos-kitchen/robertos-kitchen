@@ -747,6 +747,7 @@ body.roomstep .kev-up,body.roomstep .home-section.open .home-panel{
 .ops-card.dark .dash-covers-live{color:var(--cream)}
 /* Dashboard: needs you now, team in, events, done today (kitchen-dashboard.js) */
 .ops-grid.kd-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+@media(min-width:500px) and (max-width:930px){.ops-grid.kd-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .kd-of{font-size:22px;opacity:.75}
 .kd-cardsub,.kd-sub{display:block;font-size:12px;line-height:1.4;color:var(--vino-light);margin-top:4px}
 .kd-line{border-bottom:1px solid var(--sabbia-dark);border-left:4px solid var(--sabbia-dark)}
@@ -1649,8 +1650,8 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
 <script src="floorplan.js?v=1792584690"></script>
 <!-- the house frame for My Tasks, the Closing report and the Team survey + the footer fix (7 Oct 2026) -->
 <script src="k-frame.js?v=1792990460"></script>
-<script src="kitchen-dashboard.js?v=1798446452"></script>
-<script src="app.js?v=1798446663"></script>
+<script src="kitchen-dashboard.js?v=1798448263"></script>
+<script src="app.js?v=1798448263"></script>
 <!-- Service Count (the mid-service and night count) and the Weekly Responsibilities box under the
      rota. Both load AFTER app.js: they hang themselves on its screens instead of editing it. -->
 <script src="service-count.js?v=1797243626"></script>
