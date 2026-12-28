@@ -44,10 +44,10 @@
     'survey-assistant'       // paid AI proxy — not a write, but a real cost per call
   ];
 
-  // sevenrooms-sync is BOTH: ?upcoming= / ?floorplan= / ?coverflow= are
+  // sevenrooms-sync is BOTH: ?upcoming= / ?floorplan= / ?coverflow= / ?daysheet= are
   // read-only reads the live dashboard needs on dev; any other shape upserts
   // covers and must be blocked.
-  var SR_READ_ONLY_PARAMS = ['?upcoming=', '?floorplan=', '?coverflow=', '?covers_actual='];
+  var SR_READ_ONLY_PARAMS = ['?upcoming=', '?floorplan=', '?coverflow=', '?covers_actual=', '?daysheet='];
 
   function isMutatingFunctionCall(urlStr) {
     if (urlStr.indexOf('/functions/v1/') === -1) return false;
