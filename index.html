@@ -1434,6 +1434,7 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
     <button class="home-tile compact" type="button" onclick="openLearning()"><span class="home-code">LRN</span><span><span class="home-name">Learning</span><span class="home-meta">Read a short page, take a 5-question test &mdash; sign in with your employee ID</span></span></button>
     <div class="home-subgroup">The kitchen</div>
     <button class="home-tile compact" type="button" onclick="openMaintenance()"><span class="maint-badge corner" hidden></span><span class="home-code">MNT</span><span><span class="home-name">Maintenance</span><span class="home-meta" id="maint-meta">Report a problem &middot; job cards &middot; maintenance calendar</span></span></button>
+    <button class="home-tile compact" type="button" onclick="openKitchenDocs()"><span class="home-code">DOC</span><span><span class="home-name">Kitchen Docs</span><span class="home-meta">Documents and ready-made sheets to open and print</span></span></button>
     <button class="home-tile compact" type="button" onclick="openKitchenDesign()"><span class="home-code">DSN</span><span><span class="home-name">Kitchen Design</span><span class="home-meta">Plans, checks, 3D walk-through and photo renders &mdash; one project per kitchen</span></span></button>
   </div>
   </div>
@@ -1541,6 +1542,8 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
 <div id="training-view" class="ops-view" style="display:none"></div>
 <!-- Maintenance (25 Sep 2026): Chef Andrea - job cards for every fault + the recurring maintenance calendar. -->
 <div id="maintenance-view" class="ops-view" style="display:none"></div>
+<!-- Kitchen Docs (28 Dec 2026): Antonio - the documents the kitchen needs, to open and print. -->
+<div id="kitchendocs-view" class="ops-view" style="display:none"></div>
 <div id="check-view" class="check-view" style="display:none"></div>
 <div id="closing-view" class="ops-view" style="display:none"></div>
 <div id="menuplan-view" style="display:none;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
@@ -1623,7 +1626,7 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
 <script src="floorplan.js?v=1792584690"></script>
 <!-- the house frame for My Tasks, the Closing report and the Team survey + the footer fix (7 Oct 2026) -->
 <script src="k-frame.js?v=1792990460"></script>
-<script src="app.js?v=1798442180"></script>
+<script src="app.js?v=1798445218"></script>
 <!-- Service Count (the mid-service and night count) and the Weekly Responsibilities box under the
      rota. Both load AFTER app.js: they hang themselves on its screens instead of editing it. -->
 <script src="service-count.js?v=1797243626"></script>
@@ -1658,7 +1661,7 @@ window.FB_INBOX = {
       'report-view':'Service report', 'reports-view':'Reports', 'order-view':'Market list',
       'fish-view':'Fish display', 'count-view':'Service count', 'mytasks-view':'My tasks', 'stocktake-view':'Stock take', 'crockerycount-view':'Crockery count', 'interviews-view':'Interviews', 'catalogue-view':'Article catalogue', 'fmcmatch-view':'Match to FMC',
       'recipes-view':'Recipes', 'recipecreate-view':'Recipes — create', 'recipecard-view':'Recipes — a recipe',
-      'foodbible-view':'Food bible', 'tasting-view':'Recipes — tasting', 'rnd-view':'Recipes — R&D', 'bizlunch-view':'Recipes — business lunch', 'tilllink-view':'Recipes — till links', 'foodcost-view':'Recipes — food cost', 'learning-view':'Learning', 'training-view':'Training', 'maintenance-view':'Maintenance', 'menupdf-view':'Menu PDFs', 'todo-view':'To do',
+      'foodbible-view':'Food bible', 'tasting-view':'Recipes — tasting', 'rnd-view':'Recipes — R&D', 'bizlunch-view':'Recipes — business lunch', 'tilllink-view':'Recipes — till links', 'foodcost-view':'Recipes — food cost', 'learning-view':'Learning', 'training-view':'Training', 'maintenance-view':'Maintenance', 'kitchendocs-view':'Kitchen Docs', 'menupdf-view':'Menu PDFs', 'todo-view':'To do',
       'micros-view':'Micros', 'check-view':'Checklist', 'closing-view':'Closing report',
       'menuplan-view':'Menu development plan', 'calendar-view':'Calendar', 'servicesheet-view':'Service sheet', 'team-view':'Team survey',
       'scheduling-view':'Schedule' };

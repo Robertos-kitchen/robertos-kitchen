@@ -1925,7 +1925,7 @@ async function undoDelete(){
 // â”€â”€ APP PAGES â”€â”€
 function hideAllPages(){
   if (typeof schedLockNow === 'function' && typeof schedUnlocked !== 'undefined' && schedUnlocked) schedLockNow();
-  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','catalogue-view','fmcmatch-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
+  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','catalogue-view','fmcmatch-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','kitchendocs-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
     var el=document.getElementById(id);if(el)el.style.display='none';
   });
   document.getElementById('section-tabs').style.display='none';
@@ -3069,6 +3069,28 @@ function openMaintenance(cardId){
   document.getElementById('foot-label').textContent='Maintenance';
   fitRecipeScreen();
 }
+// Kitchen Docs (28 Dec 2026) - Antonio through Send feedback (199970f3): the documents the kitchen
+// needs, to open and print, with ready-made sheets on top. Its own page in a frame, like
+// Maintenance (kitchen-docs.html + kitchen-docs-schema.sql).
+function openKitchenDocs(){
+  hideAllPages();
+  var v=document.getElementById('kitchendocs-view');
+  if(!v) return;
+  v.style.cssText='padding:0;display:flex;flex-direction:column';
+  if(!v.querySelector('iframe')){
+    var bar=document.createElement('div');
+    bar.className='rcp-bar';
+    bar.innerHTML='<button class="home-btn" onclick="openHome()">&lsaquo; Home</button>'+
+      '<span class="rcp-bar-name">Kitchen Docs</span>';
+    var f=document.createElement('iframe');
+    f.src=rcpPage('kitchen-docs.html?embed=1'); f.title='Kitchen Docs'; f.loading='eager'; f.allow='web-share';
+    f.style.cssText='display:block;width:100%;flex:1 1 auto;min-height:0;border:none;background:var(--sabbia)';
+    v.appendChild(bar); v.appendChild(f);
+  }
+  document.querySelector('.footer-bar').style.display='flex';
+  document.getElementById('foot-label').textContent='Kitchen Docs';
+  fitRecipeScreen();
+}
 function maintDeepLink(){
   var id=new URLSearchParams(location.search).get('maint');
   if(!id||!/^[0-9a-f-]{36}$/i.test(id)) return;
@@ -3099,7 +3121,7 @@ setInterval(function(){ var h=document.getElementById('home-view'); if(h&&h.styl
 // starts and how tall the footer actually is, every time one opens and on every turn
 // of the screen.
 function fitRecipeScreen(){
-  var v=['recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','todo-view']
+  var v=['recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','kitchendocs-view','todo-view']
     .map(function(id){return document.getElementById(id);})
     .filter(function(el){return el&&el.style.display==='flex';})[0];
   if(!v) return;
@@ -3121,7 +3143,7 @@ function switchStation(key){
   if(key===CHECK_KEY){openChecklist();return;}
   activeStation=key;activeFilter=null;
   const isPass=key===PASS_KEY;
-  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
+  ['home-view','pass-view','report-view','dashboard-view','reports-view','order-view','fish-view','stocktake-view','crockerycount-view','interviews-view','recipes-view','recipecreate-view','recipecard-view','foodbible-view','menupdf-view','micros-view','recipebook-view','tasting-view','rnd-view','bizlunch-view','tilllink-view','foodcost-view','learning-view','training-view','maintenance-view','kitchendocs-view','todo-view','check-view','scheduling-view','closing-view','team-view','menuplan-view','calendar-view','mytasks-view','content','legend-bar','sec-counter-wrap','add-section-wrap'].forEach(function(id){
     var el=document.getElementById(id);if(el)el.style.display='none';
   });
   document.getElementById('section-tabs').style.display='flex';

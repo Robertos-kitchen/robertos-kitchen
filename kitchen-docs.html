@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kitchen Docs · Roberto's Kitchen</title>
+<script src="dev-guard.js?v=1789747927"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+:root{
+  --vino:#410207;--vino-mid:#5e0a10;--sabbia:#e1d3c2;--sabbia-light:#ede5d8;--sabbia-dark:#cfc0ad;
+  --oliva:#4b5128;--oro:#ba9b02;--ink:#2a1a10;--cream:#f5ede0;
+  --ground:#efe7db;--card:#fffaf2;--line:#dccdb9;--muted:#5f4c3d;
+  --ok:#2f5d1e;--ok-bg:#e3ecd6;--part:#6e5400;--part-bg:#f4ead0;--err:#8f1d12;--err-bg:#fbe9e6;
+  --info:#1f4a6e;--info-bg:#e2ecf4;--hold:#5a4a6e;--hold-bg:#ece6f2;
+  --gold:#ba9b02;--kick:#e9d58a;--gold-ink:#2a1a10;
+  --serif:'Cormorant Garamond',Georgia,serif;--sans:'DM Sans',-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);font-size:15px}
+button,input{font-family:inherit;color:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+#root{width:min(972px,calc(100% - 32px));margin:0 auto;padding:0 0 48px}
+.hero{background:var(--vino);color:#fff;border-radius:8px;padding:28px 24px 24px;margin-top:28px;position:relative;overflow:hidden}
+.kick{font-size:10.5px;letter-spacing:.26em;text-transform:uppercase;color:var(--kick);font-weight:700;padding-right:150px}
+.ht{font-family:var(--serif);font-size:30px;line-height:1.15;margin-top:8px;font-weight:500}
+.hme{position:absolute;right:20px;top:16px;font-size:12px;color:rgba(255,255,255,.88);text-align:right;line-height:1.4}
+.hme button{display:block;margin-left:auto;background:none;border:0;color:#fff;text-decoration:underline;font-size:12px;cursor:pointer;padding:6px 0;min-height:32px}
+.gold{background:var(--gold);color:var(--gold-ink);border:0;border-radius:6px;padding:13px 22px;font:700 14.5px var(--sans);cursor:pointer;min-height:48px;margin-top:20px}
+.btn{font-weight:600;font-size:14.5px;border-radius:6px;padding:12px 16px;border:1px solid var(--vino);background:var(--vino);color:var(--cream);cursor:pointer;min-height:48px}
+.btn.ghost{background:transparent;color:var(--vino);border-color:var(--sabbia-dark)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.link{background:none;border:none;color:var(--vino);text-decoration:underline;cursor:pointer;font-size:13.5px;padding:8px 2px;min-height:40px}
+.msg{font-size:14px;font-weight:500;line-height:1.5;padding:10px 12px;border-radius:6px;margin-top:14px}
+.msg.bad{color:var(--err);background:var(--err-bg)} .msg.ok{color:var(--ok);background:var(--ok-bg)}
+.hint{font-size:13px;color:var(--muted);line-height:1.5}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin-top:16px;display:grid;gap:12px}
+.panel.sign{grid-template-columns:minmax(0,440px)}
+.k{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;display:block;margin-bottom:5px}
+.in{border:1px solid var(--line);border-radius:6px;padding:10px;font-size:16px;background:#fff;width:100%;min-height:44px}
+#emp{font-size:22px;letter-spacing:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:14px;font-weight:600;padding:9px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;min-height:44px}
+.chip.on{background:var(--vino);color:var(--cream);border-color:var(--vino)}
+h2{font-family:var(--serif);font-weight:600;font-size:22px;margin:26px 0 10px}
+.doc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center}
+.doc a{font-weight:700;font-size:16px;line-height:1.35;color:var(--vino);overflow-wrap:anywhere;padding:6px 0}
+.doc .n{font-weight:700;overflow-wrap:anywhere}
+.doc .m{font-size:12.5px;color:var(--muted);line-height:1.5}
+.doc .full{grid-column:1/-1}
+.empty{background:var(--card);border:1px dashed var(--sabbia-dark);border-radius:8px;padding:16px;color:var(--muted)}
+summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:14px;padding:12px 0;margin-top:18px}
+@media (max-width:480px){.hero{padding:22px 18px 20px;margin-top:16px}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<input type="file" id="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,image/*">
+<script>
+/* Kitchen Docs, 28 Dec 2026 (Antonio, Send feedback 199970f3): one place for the documents the kitchen
+   needs, to open and print, with ready-made sheets such as the Dish Development Sheet on top.
+   Anyone signed in adds; whoever added it, the training editors and the Executive Chefs rename or remove.
+   Remove hides a document, it never deletes the file. Schema: kitchen-docs-schema.sql. */
+var SB_URL = 'https://zrpglswalgjbtghudmhu.supabase.co';
+var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpycGdsc3dhbGdqYnRnaHVkbWh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTIyMjQsImV4cCI6MjA5NjQ4ODIyNH0.pfABN-so4xINK7nHxXUlVeTO4g0h0l6ILHVwpoKrbds';
+var EMPLS = 'learnEmp', EMPFOR = 12*60*60*1000;   // the same sign-in as Learning, Training and Maintenance
+var MAX = 20*1024*1024;
+var MIME = { pdf:'application/pdf', jpg:'image/jpeg', png:'image/png', doc:'application/msword',
+  docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls:'application/vnd.ms-excel',
+  xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+var KIND = { ready:'Ready-made sheets', doc:'Documents' };
+var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+var ANDROID = /Android/.test(navigator.userAgent);
+var S = { emp:null, name:'', docs:null, err:'', ok:'', busy:'', tryEmp:'', q:'', add:null, edit:null, gone:null, ready:null, fold:false };
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function $(id){ return document.getElementById(id); }
+function api(path, body){
+  return fetch(SB_URL + '/rest/v1/rpc/' + path, { method:body ? 'POST' : 'GET', cache:'no-store',
+      headers:{ apikey:SB_KEY, Authorization:'Bearer '+SB_KEY, 'Content-Type':'application/json' }, body:body ? JSON.stringify(body) : undefined })
+    .then(function(r){ return r.text().then(function(t){
+      var j = null; try { j = t ? JSON.parse(t) : null; } catch(e){}
+      if (!r.ok) throw new Error((j && (j.message || j.error)) || ('HTTP ' + r.status));
+      return j; }); });
+}
+function say(err){
+  var m = String(err && err.message || err);
+  if (/no_emp/.test(m)) return 'That employee ID is not in the kitchen staff list. Check it, or ask Chef Francesco to add it.';
+  if (/no_title/.test(m)) return 'Give the document a name, 2 to 90 characters.';
+  if (/bad_type/.test(m)) return 'Choose a PDF, a photo, a Word or an Excel file.';
+  if (/too_big/.test(m)) return 'That file is over 20 MB. Choose a smaller one.';
+  if (/too_many/.test(m)) return 'Too many files in the last hour. Try again later.';
+  if (/no_file/.test(m)) return 'The file did not upload properly. Add it again.';
+  if (/not_allowed/.test(m)) return 'Only the person who added it, or the Executive Chef, can change this document.';
+  if (/no_doc/.test(m)) return 'This document is no longer there.';
+  if (/read-only/i.test(m)) return 'This is the DEV site, which cannot save anything. Use the live Kitchen app.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'No connection. Try again when the signal is back.';
+  return 'Something went wrong: ' + m;
+}
+function fail(e){ S.busy = ''; S.ok = ''; S.err = say(e); draw(); }
+function ext(p){ return (/\.([a-z0-9]+)$/i.exec(p) || [,''])[1].toLowerCase(); }
+function url(d){ return SB_URL + '/storage/v1/object/public/kitchen-docs/' + encodeURIComponent(d.path); }
+function kindOf(d){ var e = ext(d.path); return e === 'pdf' ? 'PDF' : /^doc/.test(e) ? 'Word' : /^xls/.test(e) ? 'Excel' : 'Photo'; }
+function day(t){ return new Date(t).toLocaleDateString('en-GB', { timeZone:'Asia/Dubai', day:'numeric', month:'short', year:'numeric' }); }
+function byId(id){ return (S.docs || []).filter(function(d){ return d.id === id; })[0]; }
+
+/* signing in */
+function load(emp){ return api('kdoc_list?p_emp=' + encodeURIComponent(emp)).then(function(r){ S.emp = emp; S.name = r.name; S.docs = r.docs; }); }
+function signIn(emp){
+  emp = String(emp || '').trim(); S.tryEmp = emp;
+  if (!emp) { S.err = 'Type your employee ID.'; return draw(); }
+  S.err = ''; S.busy = 'Opening…'; draw();
+  load(emp).then(function(){
+    try { localStorage.setItem(EMPLS, JSON.stringify({ emp:emp, at:Date.now() })); } catch(e){}
+    S.busy = ''; draw();
+  }).catch(fail);
+}
+function signOut(){
+  try { localStorage.removeItem(EMPLS); } catch(e){}
+  S.emp = null; S.docs = null; S.name = S.tryEmp = S.err = S.ok = S.q = ''; S.add = S.edit = S.gone = S.ready = null; draw();
+}
+
+/* adding */
+function toJpeg(f){   // a phone photo becomes a JPEG small enough to open fast, still sharp enough to print on A4
+  return new Promise(function(res, rej){
+    var img = new Image(), u = URL.createObjectURL(f);
+    img.onload = function(){
+      var k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth*k); cv.height = Math.round(img.naturalHeight*k);
+      var c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(u);
+      cv.toBlob(function(b){ b ? res(b) : rej(new Error('bad_type')); }, 'image/jpeg', 0.86);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(u); rej(new Error('bad_type')); };
+    img.src = u;
+  });
+}
+function pick(f){
+  if (!f) return;
+  S.err = S.ok = '';
+  var e = ext(f.name), photo = /^image\//.test(f.type) || /^(jpe?g|png|heic|webp)$/.test(e);
+  if (photo) { S.busy = 'Getting the photo ready…'; draw(); }
+  (photo ? toJpeg(f).then(function(b){ return { blob:b, ext:'jpg' }; })
+         : MIME[e] ? Promise.resolve({ blob:f, ext:e }) : Promise.reject(new Error('bad_type')))
+  .then(function(x){
+    if (x.blob.size > MAX) throw new Error('too_big');
+    var name = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 90);
+    S.busy = ''; S.add = { blob:x.blob, ext:x.ext, file:f.name, title:name, kind:'doc' }; draw();
+    $('a-title').focus();
+  }).catch(fail);
+}
+function saveAdd(){
+  var a = S.add, t = a.title.trim();
+  if (t.length < 2) return fail('no_title');
+  // The DEV guard blocks the database but not a file upload, so nothing uploads there.
+  if (window.DEV_READ_ONLY) return fail('read-only');
+  S.err = ''; S.busy = 'Saving…'; draw();
+  api('kdoc_ticket', { p_emp:S.emp, p_ext:a.ext }).then(function(path){
+    return fetch(SB_URL + '/storage/v1/object/kitchen-docs/' + path, { method:'POST',
+      headers:{ apikey:SB_KEY, Authorization:'Bearer '+SB_KEY, 'Content-Type':MIME[a.ext], 'x-upsert':'false', 'cache-control':'31536000' },
+      body:new Blob([a.blob], { type:MIME[a.ext] }) })
+    .then(function(r){ if (!r.ok) throw new Error('no_file'); return api('kdoc_add', { p_emp:S.emp, p_path:path, p_title:t, p_kind:a.kind }); });
+  }).then(function(){ S.add = null; return load(S.emp); })
+    .then(function(){ S.busy = ''; S.ok = '“' + t + '” is saved.'; draw(); }).catch(fail);
+}
+function change(fn, args, done){
+  S.err = ''; S.busy = 'Saving…'; draw();
+  api(fn, Object.assign({ p_emp:S.emp }, args)).then(function(){ S.edit = S.gone = null; return load(S.emp); })
+    .then(function(){ S.busy = ''; S.ok = done; draw(); }).catch(fail);
+}
+
+/* printing. iPhone and iPad cannot print a file from a page inside the app, so they get the share sheet,
+   which has Print. Android opens the file, whose menu has Print. A laptop gets the print window. */
+function fileName(d){ return d.title.replace(/[\\\/:*?"<>|]/g, '-') + '.' + ext(d.path); }
+function share(d, blob){
+  var f = new File([blob], fileName(d), { type:blob.type || d.mime });
+  if (!navigator.canShare || !navigator.canShare({ files:[f] })) { window.open(url(d), '_blank'); return; }
+  navigator.share({ files:[f] }).then(function(){ S.ready = null; draw(); }).catch(function(e){
+    if (e && e.name === 'NotAllowedError') { S.ready = { id:d.id, blob:blob }; draw(); }   // the download took longer than the tap lasts
+    else { S.ready = null; draw(); }
+  });
+}
+function printDoc(d){
+  S.err = S.ok = '';
+  if (S.ready && S.ready.id === d.id) return share(d, S.ready.blob);
+  if (ANDROID) { window.open(url(d), '_blank'); return; }
+  S.busy = 'Getting it ready…'; draw();
+  fetch(url(d)).then(function(r){ if (!r.ok) throw new Error('no_doc'); return r.blob(); }).then(function(b){
+    S.busy = '';
+    if (IOS) { draw(); return share(d, b); }
+    var u = URL.createObjectURL(b);
+    if (!/^(pdf|jpg|png)$/.test(ext(d.path))) {
+      var a = document.createElement('a'); a.href = u; a.download = fileName(d); a.click();
+      S.ok = 'Downloaded. Open it in ' + kindOf(d) + ' and print from there.'; return draw();
+    }
+    draw();
+    var old = $('pr'); if (old) old.remove();
+    var f = document.createElement('iframe'); f.id = 'pr'; f.title = 'Print';
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+    f.onload = function(){ setTimeout(function(){ try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e){ window.open(u, '_blank'); } }, 150); };
+    if (ext(d.path) === 'pdf') f.src = u;
+    else f.srcdoc = '<style>@page{margin:10mm}body{margin:0}img{max-width:100%;max-height:270mm;display:block;margin:auto}</style><img src="' + u + '">';
+    document.body.appendChild(f);
+  }).catch(fail);
+}
+
+/* drawing */
+function kinds(sel){
+  return '<div><span class="k">Where it goes</span><div class="row">' + ['ready','doc'].map(function(k){
+    return '<button type="button" class="chip' + (sel === k ? ' on' : '') + '" aria-pressed="' + (sel === k) + '" data-kind="' + k + '">' + KIND[k] + '</button>'; }).join('') + '</div></div>';
+}
+function row(d){
+  var dis = S.busy ? ' disabled' : '';
+  if (S.edit && S.edit.id === d.id) return '<form class="doc" id="fedit"><div class="full"><label class="k" for="e-title">Name</label><input class="in" id="e-title" maxlength="90" value="' + esc(S.edit.title) + '"></div>' +
+    '<div class="full" style="margin:8px 0">' + kinds(S.edit.kind) + '</div><div class="full row"><button class="btn" type="submit"' + dis + '>Save</button><button class="btn ghost" type="button" data-act="cancel">Cancel</button></div></form>';
+  return '<div class="doc"><a href="' + esc(url(d)) + '" target="_blank" rel="noopener">' + esc(d.title) + '</a>' +
+    '<button class="btn" type="button" data-act="print" data-id="' + d.id + '"' + dis + '>' + (S.ready && S.ready.id === d.id ? 'Ready, tap to print' : 'Print') + '</button>' +
+    '<div class="m full">' + kindOf(d) + ' · ' + esc(d.by) + ' · ' + day(d.at) + '</div>' +
+    (S.gone === d.id ? '<div class="full row" style="align-items:center"><span>Remove this document?</span><button class="btn" type="button" data-act="remove" data-id="' + d.id + '"' + dis + '>Remove</button><button class="btn ghost" type="button" data-act="cancel">Keep it</button></div>'
+     : d.mine ? '<div class="full row"><button class="link" type="button" data-act="edit" data-id="' + d.id + '">Rename or move</button><button class="link" type="button" data-act="ask" data-id="' + d.id + '">Remove</button></div>' : '') + '</div>';
+}
+function listHtml(){
+  var live = S.docs.filter(function(d){ return !d.removed; }), q = S.q.trim().toLowerCase();
+  var hit = live.filter(function(d){ return !q || d.title.toLowerCase().indexOf(q) > -1; });
+  var h = ['ready','doc'].map(function(k){
+    var l = hit.filter(function(d){ return d.kind === k; });
+    return l.length ? '<h2>' + KIND[k] + '</h2>' + l.map(row).join('') : ''; }).join('');
+  if (!h) h = '<div class="empty" style="margin-top:16px">' + (q ? 'Nothing with that name.' : 'No documents yet.') + '</div>';
+  var gone = S.docs.filter(function(d){ return d.removed; });
+  if (gone.length) h += '<details id="fold"' + (S.fold ? ' open' : '') + '><summary>Removed (' + gone.length + ')</summary>' + gone.map(function(d){
+    return '<div class="doc"><span class="n">' + esc(d.title) + '</span><button class="btn ghost" type="button" data-act="back" data-id="' + d.id + '"' + (S.busy ? ' disabled' : '') + '>Put back</button><div class="m full">Removed by ' + esc(d.removed_by) + ' · ' + day(d.removed) + '</div></div>'; }).join('') + '</details>';
+  return h;
+}
+function draw(){
+  var msgs = (S.err ? '<div class="msg bad" role="alert">' + esc(S.err) + '</div>' : '') + (S.ok ? '<div class="msg ok" role="status">' + esc(S.ok) + '</div>' : '') + (S.busy ? '<div class="hint" role="status" style="margin-top:12px">' + esc(S.busy) + '</div>' : '');
+  var h = '<div class="hero">' + (S.docs ? '<div class="hme">' + esc(S.name) + '<button id="out" type="button">Not you?</button></div>' : '') +
+    '<div class="kick">Kitchen</div><div class="ht">Kitchen Docs</div>' + (S.docs && !S.add ? '<button class="gold" id="add" type="button"' + (S.busy ? ' disabled' : '') + '>Add a document</button>' : '') + '</div>';
+  if (!S.docs) h += '<form class="panel sign" id="fsign"><div><label class="k" for="emp">Your employee ID</label><input id="emp" class="in" inputmode="numeric" autocomplete="off" enterkeyhint="go" value="' + esc(S.tryEmp) + '"></div><button class="btn" type="submit"' + (S.busy ? ' disabled' : '') + '>Open Kitchen Docs</button></form>' + msgs;
+  else {
+    h += msgs;
+    if (S.add) h += '<form class="panel" id="fadd"><div class="hint">' + esc(S.add.file) + '</div><div><label class="k" for="a-title">Name</label><input class="in" id="a-title" maxlength="90" value="' + esc(S.add.title) + '"></div>' + kinds(S.add.kind) +
+      '<div class="row"><button class="btn" type="submit"' + (S.busy ? ' disabled' : '') + '>Save</button><button class="btn ghost" type="button" data-act="cancel">Cancel</button></div></form>';
+    if (S.q || S.docs.filter(function(d){ return !d.removed; }).length > 8) h += '<input class="in" id="q" type="search" placeholder="Find a document" aria-label="Find a document" style="margin-top:16px" value="' + esc(S.q) + '">';
+    h += '<div id="list">' + listHtml() + '</div>';
+  }
+  $('root').innerHTML = h;
+}
+document.addEventListener('submit', function(e){
+  e.preventDefault(); if (S.busy) return;
+  if (e.target.id === 'fsign') signIn($('emp').value);
+  if (e.target.id === 'fadd') saveAdd();
+  if (e.target.id === 'fedit') { var t = S.edit.title.trim(); if (t.length < 2) return fail('no_title'); change('kdoc_edit', { p_id:S.edit.id, p_title:t, p_kind:S.edit.kind }, 'Saved.'); }
+});
+document.addEventListener('input', function(e){
+  if (e.target.id === 'a-title') S.add.title = e.target.value;
+  if (e.target.id === 'e-title') S.edit.title = e.target.value;
+  if (e.target.id === 'q') { S.q = e.target.value; $('list').innerHTML = listHtml(); }
+});
+document.addEventListener('toggle', function(e){ if (e.target.id === 'fold') S.fold = e.target.open; }, true);
+$('file').addEventListener('change', function(){ var f = this.files[0]; this.value = ''; pick(f); });
+document.addEventListener('click', function(e){
+  var b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'out') return signOut();
+  if (b.id === 'add') return $('file').click();
+  if (b.dataset.kind) { (S.add && b.closest('#fadd') ? S.add : S.edit).kind = b.dataset.kind; return draw(); }
+  var act = b.dataset.act, d = byId(b.dataset.id);
+  if (!act) return;
+  if (act === 'print') return printDoc(d);
+  S.err = S.ok = '';
+  if (act === 'remove') return change('kdoc_remove', { p_id:d.id, p_back:false }, '“' + d.title + '” is removed.');
+  if (act === 'back') return change('kdoc_remove', { p_id:d.id, p_back:true }, '“' + d.title + '” is back.');
+  S.add = S.edit = S.gone = null;
+  if (act === 'edit') S.edit = { id:d.id, title:d.title, kind:d.kind };
+  if (act === 'ask') S.gone = d.id;
+  draw();
+});
+(function(){
+  var emp = null;
+  try { var v = JSON.parse(localStorage.getItem(EMPLS) || 'null'); if (v && v.emp && Date.now() - v.at < EMPFOR) emp = v.emp; } catch(e){}
+  if (emp) signIn(emp); else draw();
+})();
+</script>
+</body>
+</html>
