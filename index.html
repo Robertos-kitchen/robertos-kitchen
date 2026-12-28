@@ -745,6 +745,29 @@ body.roomstep .kev-up,body.roomstep .home-section.open .home-panel{
 .dash-covers-card{position:relative}
 .dash-covers-live{font-size:11px;font-weight:500;margin-top:5px;font-family:var(--font-sans);opacity:.92}
 .ops-card.dark .dash-covers-live{color:var(--cream)}
+/* Dashboard: needs you now, team in, events, done today (kitchen-dashboard.js) */
+.ops-grid.kd-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.kd-of{font-size:22px;opacity:.75}
+.kd-cardsub,.kd-sub{display:block;font-size:12px;line-height:1.4;color:var(--vino-light);margin-top:4px}
+.kd-line{border-bottom:1px solid var(--sabbia-dark);border-left:4px solid var(--sabbia-dark)}
+.kd-line:last-child{border-bottom:none}
+.kd-line.bad{border-left-color:#8f1d12}.kd-line.warn{border-left-color:#b8791a}.kd-line.good{border-left-color:#3f7a4a}
+.kd-line-top{display:flex;align-items:center;gap:12px;padding:6px 14px}
+.kd-main{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;text-align:left;background:none;border:none;padding:4px 0;font-family:var(--font-sans);color:var(--ink)}
+button.kd-main,.kd-ev,.kd-done{cursor:pointer}
+.kd-text{font-size:16px;font-weight:600;line-height:1.3;color:var(--vino)}
+.kd-line.good .kd-text,.kd-line.idle .kd-text{font-weight:400}
+.kd-main .kd-sub{margin-top:2px}
+.kd-go{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--vino);border-radius:6px;background:none;color:var(--vino);font-family:var(--font-sans);font-size:13px;cursor:pointer}
+.kd-rows{list-style:none;margin:0;padding:0 14px 12px;font-size:14px;line-height:1.7;color:var(--ink);overflow-wrap:anywhere}
+.kd-al{color:#8f1d12;font-weight:600}
+.kd-ev,.kd-done{display:flex;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border:none;border-bottom:1px solid var(--sabbia-dark);padding:8px 0;font-family:var(--font-sans);font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.kd-ev:last-child,.kd-done:last-child{border-bottom:none}
+.kd-ev-d{flex:none;width:88px;color:var(--vino);font-weight:600}
+.kd-mark{flex:none;width:18px;text-align:center;color:var(--vino-light);font-weight:700}
+.kd-done.good .kd-mark{color:#3f7a4a}.kd-done.fail .kd-mark{color:#8f1d12}
+.kd-done-n{flex:1;min-width:0}.kd-done-t{color:var(--vino-light);text-align:right;font-size:13px}
+.kd-foot{font-size:12px;color:var(--vino-light);padding-top:8px}
 /* ── Market List ── */
 #order-view{position:relative;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .ml-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
@@ -1626,7 +1649,8 @@ body.roomstep .kev-hl-note{color:#5A3A1E}
 <script src="floorplan.js?v=1792584690"></script>
 <!-- the house frame for My Tasks, the Closing report and the Team survey + the footer fix (7 Oct 2026) -->
 <script src="k-frame.js?v=1792990460"></script>
-<script src="app.js?v=1798445218"></script>
+<script src="kitchen-dashboard.js?v=1798446452"></script>
+<script src="app.js?v=1798446452"></script>
 <!-- Service Count (the mid-service and night count) and the Weekly Responsibilities box under the
      rota. Both load AFTER app.js: they hang themselves on its screens instead of editing it. -->
 <script src="service-count.js?v=1797243626"></script>

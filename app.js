@@ -69,7 +69,7 @@ const KITCHEN_PROXY_SECRET = '8c8223b1916d98aefb0d95018ac5e8e9fc11de64dec1ffc5';
 // report (written 2–4am). Version updates now come solely from the ETag guard in
 // index.html, which IS guarded by busy()/__closingActive/__schedEditing and runs
 // at any hour. Do NOT re-add a hardcoded-version reload here.
-const APP_VERSION = 1797243626;
+const APP_VERSION = 1798446452;
 
 // True while someone is mid-task, so the timer below never force-refreshes over
 // live work: a focused field, editing the schedule, or writing the closing report
@@ -1043,12 +1043,14 @@ async function renderDashboard(){
       </div>
       <button id="sr-sync-btn" class="sr-sync-btn" onclick="syncSevenRoomsCovers()">↻ Sync SevenRooms</button>
     </div>
-    <div class="ops-grid">
+    <div class="ops-grid kd-grid">
       ${coversCard}
       <div class="ops-card dark"><div class="ops-num">${ready}%</div><div class="ops-label">Prep readiness</div></div>
       <div class="ops-card"><div class="ops-num">${prep.sos}</div><div class="ops-label">SOS items</div></div>
       <div class="ops-card"><div class="ops-num">${checks.review + checks.discard}</div><div class="ops-label">Chef attention</div></div>
+      <div class="ops-card" id="kd-team"></div>
     </div>
+    <div class="ops-panel" id="kd-now"></div>
     ${upcomingDays.length > 1 ? `
     <div class="ops-panel" style="margin-bottom:16px">
       <div class="ops-panel-head">Upcoming covers booked <span style="font-size:10px;opacity:.6;font-weight:400;margin-left:8px">from SevenRooms · tap a day to see its flow</span></div>
@@ -1067,7 +1069,11 @@ async function renderDashboard(){
         <div class="ops-panel-head">Needs attention</div>
         <div class="ops-panel-body"><div class="critical-list">${criticalList}</div></div>
       </div>
-    </div>`;
+    </div>
+    <div class="ops-two" id="kd-more"></div>`;
+
+  // Needs you now, team in, events and done today: kitchen-dashboard.js, on their own clock.
+  kdRefresh();
 
   // The map paints after the shell so the rest of the dashboard isn't held up
   // waiting on SevenRooms.
